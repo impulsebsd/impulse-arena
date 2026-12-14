@@ -32,8 +32,18 @@ Three maps: Crucible, Flue, and Cooling Yard. Weapons are Rivet (carbine), Cinde
 
 Health, ammunition, and timed power-ups drop between waves. Score and combo are kept locally, with settings for sensitivity, invert, quality, volume, and music.
 
-Arenas, weapons, interface, and sound are original. The Skitter is an original model built in Blender. The caster, bulwark, and Kiln Warden are rigged CC0 characters: a Kay Lousberg skeleton mage and warrior, and a Quaternius dragon. See [CREDITS.md](CREDITS.md).
+Arenas, weapons, interface, and sound are original. The Skitter is an original model built in Blender. The caster, bulwark, and Kiln Warden are rigged CC0 characters: a Kay Lousberg skeleton mage and warrior, and a Quaternius dragon. Remote runners are Quaternius’s Swat, recolored charcoal, bone, and carmine, with a rifle from the same author’s Sci-Fi Gun pack. See [CREDITS.md](CREDITS.md).
+
+## Online
+
+Single-player stays the default and does not open a socket. Co-op and Deathmatch use a Cloudflare Worker in `server/`. The client reads one origin, `NET_SERVER_URL` in `src/net/config.ts`, which points at `http://127.0.0.1:8787` for local play.
+
+```bash
+cd server && npm install && npx wrangler dev --port 8787 --ip 127.0.0.1
+```
+
+In another terminal, `npm run dev`. Create a room from the title menu and join it from a second window. Deploy steps are in [server/README.md](server/README.md). After `npx wrangler deploy`, set `NET_SERVER_URL` to the printed Worker origin and rebuild the Pages site.
 
 ## Checks
 
-`npm run test:smoke` builds the site and runs a headless Playwright pass: title, settings, a skipped drill, movement, firing, pause, and a phone-sized landscape layout. Pull requests run that check. Pushes to `main` also deploy `dist/` with GitHub Pages.
+`npm run test:smoke` builds the site and runs a headless Playwright pass: title, settings, a skipped drill, movement, firing, pause, and a phone-sized landscape layout. `npm run test:net` typechecks the Worker and runs two WebSocket clients against a local Miniflare session: join, movement, hits, damage, a co-op wave, and score. Pull requests run both. Pushes to `main` also deploy `dist/` with GitHub Pages.

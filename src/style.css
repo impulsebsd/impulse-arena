@@ -224,7 +224,7 @@ html.touch #minimap {
   width: 72px;
   height: 72px;
   bottom: auto;
-  top: calc(112px + env(safe-area-inset-top));
+  top: calc(150px + env(safe-area-inset-top));
 }
 
 #scoreboard, #wave-label, #health, #weapon, #buffs, #auto-badge, #lockhint, #boss {

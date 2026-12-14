@@ -52,6 +52,7 @@ export interface Snapshot {
   reserve: number
   weapon: WeaponId
   x: number
+  y: number
   z: number
   yaw: number
   ready: boolean
@@ -70,6 +71,21 @@ export interface ArenaApi {
   command: (partial: Command) => void
   pose: (kind: 'wave' | 'boss') => void
   lookAtNearest: () => void
+  net?: {
+    code: () => string
+    phase: () => string
+    players: () => number
+    enemies: () => number
+    score: () => number
+    aim: (yaw: number, pitch: number) => void
+    foes?: () => { x: number; y: number; z: number }[]
+    self?: () => number
+    bodies?: () => { id: number; x: number; y: number; z: number; yaw: number; hp: number }[]
+    pin?: (id: number, clip: string | null, time?: number) => boolean
+  }
+  bare?: (on: boolean) => void
+  zoom?: (fov: number) => void
+  layouts?: () => Record<string, unknown>
 }
 
 export interface MapInfo {

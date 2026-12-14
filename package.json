@@ -9,7 +9,8 @@
     "icons": "node scripts/generate-icons.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test:smoke": "npm run build && playwright test"
+    "test:smoke": "npm run build && playwright test",
+    "test:net": "node scripts/test-net.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.2.8",
