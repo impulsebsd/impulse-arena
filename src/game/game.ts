@@ -1042,11 +1042,11 @@ export class Game {
     this.applyQuality()
   }
 
-  private pose(kind: 'wave' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
+  private pose(kind: 'wave' | 'boss' | 'skitter' | 'skitter-side' | 'skitter-attack' | 'caster' | 'bulwark' | 'warden') {
     return this.modelsPromise.then(() => this.poseNow(kind))
   }
 
-  private poseNow(kind: 'wave' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
+  private poseNow(kind: 'wave' | 'boss' | 'skitter' | 'skitter-side' | 'skitter-attack' | 'caster' | 'bulwark' | 'warden') {
     this.startRun(false)
     this.hold = true
     this.portrait = kind !== 'wave' && kind !== 'boss'
@@ -1098,14 +1098,23 @@ export class Game {
       this.arsenal.mag[1] = 4
       this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
     } else {
-      const id = kind === 'warden' ? 'boss' : kind
-      const ahead = kind === 'skitter' ? 3.8 : kind === 'caster' ? 7.2 : kind === 'bulwark' ? 7.4 : 13
-      const lookY = kind === 'skitter' ? 0.42 : kind === 'caster' ? 1.35 : kind === 'bulwark' ? 1.3 : 2.1
+      const skitterShot = kind === 'skitter' || kind === 'skitter-side' || kind === 'skitter-attack'
+      const id = kind === 'warden' ? 'boss' : skitterShot ? 'skitter' : kind
+      const ahead = skitterShot ? 2.7 : kind === 'caster' ? 7.2 : kind === 'bulwark' ? 7.4 : 13
+      const lookY = skitterShot ? 0.34 : kind === 'caster' ? 1.35 : kind === 'bulwark' ? 1.3 : 2.1
       const enemy = place(id, ahead, 0)
       if (enemy) {
         enemy.state = 'chase'
         enemy.ring.visible = false
         enemy.timer = 40
+        if (kind === 'skitter') enemy.yaw += 0.62
+        if (kind === 'skitter-side') enemy.yaw += Math.PI / 2
+        if (kind === 'skitter-attack') {
+          enemy.state = 'windup'
+          enemy.timer = 4
+          enemy.rig?.play('attack')
+        }
+        enemy.group.rotation.y = enemy.yaw
         if (kind === 'warden') enemy.hp = Math.round(enemy.maxHp * 0.42)
         this.lookAtPoint(enemy.x, lookY, enemy.z)
       }

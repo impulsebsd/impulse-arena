@@ -1,15 +1,15 @@
 # Credits
 
-Impulse Arena’s arenas, weapons, interface, and sound are original. The four fighters use rigged CC0 character models. Those files were repacked for the web (unused clips removed, mesh quantization, meshopt compression). The geometry and the clips that remain are the authors’.
+Impulse Arena’s arenas, weapons, interface, and sound are original. The Skitter is an original Impulse model. Caster, Bulwark, and the Kiln Warden use rigged CC0 character models, repacked for the web (unused clips removed, mesh quantization, meshopt compression). The geometry and the clips that remain on those three are the authors’.
 
 ## Skitter
 
-- **Model:** Spider, Easy Enemy Pack
-- **Author:** Quaternius
-- **Source:** https://quaternius.com/packs/easyenemy.html
-- **License:** CC0 1.0 Universal
+- **Model:** original arachnid-beetle kiln creature
+- **Author:** Impulse Arena
+- **Source:** [tools/blender/skitter.py](tools/blender/skitter.py) builds the mesh, the rig, the clips, and the baked maps in Blender
+- **License:** original, same terms as the rest of this project
 
-Clips used: Idle, Walk, Jump (played as the lunge), Death. That pack has no separate hit clip, so a hit is the emissive flash and recoil.
+Clips: Idle, Walk (also used for the run), Attack, Hit, Death. The game still fits the figure to the same height and uses the same hitbox, speed, and lunge.
 
 ## Caster
 

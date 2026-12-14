@@ -714,7 +714,10 @@ export class Horde {
         } else {
           const base = material.userData.baseEmissive as THREE.Color | undefined
           if (base) material.emissive.copy(base)
-          material.emissiveIntensity = (material.userData.baseI as number) ?? 0
+          const baseI = (material.userData.baseI as number) ?? 0
+          material.emissiveIntensity = material.userData.seam
+            ? baseI * (0.62 + 0.38 * Math.sin(brain.time * 1.5))
+            : baseI
           if (material.userData.shield) {
             const worn = 1 - enemy.hp / Math.max(1, enemy.maxHp)
             material.emissive.setHex(HEX.carmine)
