@@ -1,0 +1,25 @@
+{
+  "name": "impulse-arena",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/generate-icons.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:smoke": "npm run build && playwright test"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.2.8",
+    "@fontsource/fraunces": "^5.2.8",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/three": "^0.187.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6"
+  }
+}
