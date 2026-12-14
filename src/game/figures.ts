@@ -155,6 +155,20 @@ function kilnShade(material: THREE.MeshStandardMaterial, veins: boolean) {
   }
 }
 
+function skitterSheen(material: THREE.MeshStandardMaterial) {
+  material.customProgramCacheKey = () => 'skitter-sheen'
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      float rimDot = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+      outgoingLight += vec3(0.62, 0.28, 0.22) * pow(rimDot, 2.2) * 0.42;
+      #include <opaque_fragment>
+      `,
+    )
+  }
+}
+
 function glowMat(color: number, intensity: number): GlowMat {
   const material = new THREE.MeshStandardMaterial({
     color,
@@ -190,24 +204,51 @@ function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted
     const next = source.map((material) => {
       const standard = (material as THREE.MeshStandardMaterial).clone()
       const authored = kind === 'skitter'
+      const core = /core|carmine/i.test(mesh.name)
+      const seam = /ember/i.test(standard.name)
+      const glyph = /glyph/i.test(standard.name)
       if (!authored) {
         standard.map = null
         standard.aoMap = null
         standard.normalMap = null
         standard.color.setHex(kilnColor(kind, mesh.name))
       } else if (eye) {
-        standard.color.setHex(HEX.chartreuse)
-        standard.emissive.setHex(HEX.chartreuse)
-        standard.emissiveIntensity = 1.4
+        standard.map = null
+        standard.color.setHex(0x101806)
+        standard.emissive.setHex(0x9fe028)
+        standard.emissiveIntensity = 3.6
         standard.emissiveMap = null
+        standard.roughness = 0.06
+        standard.metalness = 0.2
+      } else if (core) {
+        standard.map = null
+        standard.color.setHex(0x1a0606)
+        standard.emissive.setHex(HEX.carmine)
+        standard.emissiveIntensity = 2.2
+        standard.roughness = 0.08
+      } else if (seam) {
+        standard.color.setHex(0x1a0806)
+        standard.emissive.setHex(0xff4a1a)
+        standard.emissiveIntensity = 2.1
+        standard.userData.seam = true
+      } else if (glyph) {
+        standard.color.setHex(0x2a0808)
+        standard.emissive.setHex(HEX.carmine)
+        standard.emissiveIntensity = 0.55
+      } else if (/bone/i.test(standard.name)) {
+        standard.color.setHex(0x8c7a68)
+        standard.roughness = 0.32
+        standard.metalness = 0.35
       } else {
         standard.color.setHex(0xffffff)
         if (standard.roughnessMap) standard.roughness = 1
         if (standard.metalnessMap) standard.metalness = 1
-        if (standard.emissiveMap) {
-          standard.emissive.setHex(0xffffff)
-          standard.emissiveIntensity = 1
+        if (!standard.map) {
+          standard.color.setHex(0x1c1210)
+          standard.roughness = 0.2
+          standard.metalness = 0.48
         }
+        if (standard.normalMap) standard.normalScale = new THREE.Vector2(1.6, 1.6)
       }
       if (!authored) {
         standard.roughness = eye ? 0.28 : 0.86
@@ -226,11 +267,19 @@ function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted
       standard.userData.paintable = true
       standard.userData.normal = standard.normalMap
       if (!simple && !eye && !authored) kilnShade(standard, !/shield/i.test(mesh.name))
+      if (!simple && authored && !eye && !core && !seam) skitterSheen(standard)
       painted.push(standard)
       shells.push(standard)
       return standard
     })
     mesh.material = Array.isArray(mesh.material) ? next : next[0]
+    if (kind === 'skitter' && mesh.geometry.getAttribute('normal') && mesh.geometry.getAttribute('uv') && !mesh.geometry.getAttribute('tangent')) {
+      try {
+        mesh.geometry.computeTangents()
+      } catch {
+        /* a non-indexed island can skip tangents; the normal map still binds */
+      }
+    }
   })
 }
 

@@ -1100,8 +1100,8 @@ export class Game {
     } else {
       const skitterShot = kind === 'skitter' || kind === 'skitter-side' || kind === 'skitter-attack'
       const id = kind === 'warden' ? 'boss' : skitterShot ? 'skitter' : kind
-      const ahead = skitterShot ? 3.15 : kind === 'caster' ? 7.2 : kind === 'bulwark' ? 7.4 : 13
-      const lookY = skitterShot ? 0.38 : kind === 'caster' ? 1.35 : kind === 'bulwark' ? 1.3 : 2.1
+      const ahead = skitterShot ? 2.7 : kind === 'caster' ? 7.2 : kind === 'bulwark' ? 7.4 : 13
+      const lookY = skitterShot ? 0.34 : kind === 'caster' ? 1.35 : kind === 'bulwark' ? 1.3 : 2.1
       const enemy = place(id, ahead, 0)
       if (enemy) {
         enemy.state = 'chase'

@@ -25,7 +25,7 @@ if '--' in sys.argv:
     if args:
         MODE = args[0]
 
-OBSIDIAN = (0.018, 0.012, 0.011, 1)
+OBSIDIAN = (0.11, 0.055, 0.048, 1)
 BONE = (0.55, 0.48, 0.40, 1)
 EMBER = (1.0, 0.14, 0.03, 1)
 CHARTREUSE = (0.62, 0.82, 0.12, 1)
@@ -195,13 +195,10 @@ def build_geometry():
     ]
     for group, loc, scale in scutes:
         shell = new_bmesh()
-        plate_shell(shell, loc, scale, 0.016)
+        plate_shell(shell, loc, scale, 0.032)
         add(shell, group, carapace)
         seam = new_bmesh()
-        uv_sphere(seam, (loc[0], loc[1], loc[2] - scale[2] * 0.35), (scale[0] * 0.92, scale[1] * 0.55, 0.012), 12, 6)
-        low = [face for face in seam.faces if face.calc_center_median().z > loc[2] - scale[2] * 0.2]
-        if low:
-            bmesh.ops.delete(seam, geom=low, context='FACES')
+        uv_sphere(seam, (loc[0], loc[1], loc[2] - scale[2] * 0.22), (scale[0] * 0.9, scale[1] * 0.78, 0.02), 14, 5)
         add(seam, group, ember)
 
     for index, y in enumerate((0.24, 0.40, 0.56, 0.70)):
@@ -216,12 +213,12 @@ def build_geometry():
     # Chelicerae and curved fangs.
     fangs = []
     for side, label in ((-1, 'l'), (1, 'r')):
-        hinge = Vector((side * 0.06, -0.46, 0.16))
-        mid = Vector((side * 0.09, -0.58, 0.08))
-        tip = Vector((side * 0.03, -0.66, 0.0))
+        hinge = Vector((side * 0.08, -0.54, 0.18))
+        mid = Vector((side * 0.11, -0.72, 0.05))
+        tip = Vector((side * 0.03, -0.86, -0.06))
         part = new_bmesh()
-        tapered(part, hinge, mid, 0.035, 0.022, 6)
-        tapered(part, mid, tip, 0.02, 0.006, 5)
+        tapered(part, hinge, mid, 0.048, 0.03, 6)
+        tapered(part, mid, tip, 0.028, 0.01, 5)
         add(part, f'fang.{label}', carapace)
         point = new_bmesh()
         cone(point, tip, 0.008, 0.045, 5, (tip - mid).normalized())
@@ -255,7 +252,7 @@ def build_geometry():
                 uv_sphere(knob, tuple(p0), (r0 * 1.25, r0 * 1.25, r0 * 1.15), 8, 6)
                 add_leg(knob, bone_name, carapace)
                 crease = new_bmesh()
-                uv_sphere(crease, tuple(p0), (r0 * 0.55, r0 * 0.55, r0 * 0.28), 8, 4)
+                uv_sphere(crease, tuple(p0), (r0 * 0.95, r0 * 0.95, r0 * 0.42), 8, 4)
                 add_leg(crease, bone_name, ember)
                 if seg in ('femur', 'tibia'):
                     direction = (p1 - p0).normalized()
@@ -272,15 +269,21 @@ def build_geometry():
     eyes = new_bmesh()
     eye_layer_ready = True
     eye_points = [
-        (-0.08, -0.50, 0.30, 0.042, 0),
-        (0.08, -0.50, 0.30, 0.042, 0),
-        (-0.14, -0.46, 0.32, 0.03, 0),
-        (0.14, -0.46, 0.32, 0.03, 0),
-        (-0.045, -0.52, 0.36, 0.026, 1),
-        (0.045, -0.52, 0.36, 0.026, 1),
-        (-0.17, -0.42, 0.27, 0.022, 0),
-        (0.17, -0.42, 0.27, 0.022, 0),
+        (-0.045, -0.58, 0.31, 0.028, 0),
+        (0.045, -0.58, 0.31, 0.028, 0),
+        (-0.09, -0.56, 0.34, 0.014, 0),
+        (0.09, -0.56, 0.34, 0.014, 0),
+        (-0.11, -0.53, 0.29, 0.012, 0),
+        (0.11, -0.53, 0.29, 0.012, 0),
+        (0.0, -0.59, 0.35, 0.011, 0),
+        (0.0, -0.55, 0.27, 0.011, 0),
+        (-0.045, -0.60, 0.31, 0.011, 1),
+        (0.045, -0.60, 0.31, 0.011, 1),
     ]
+    mark = new_bmesh()
+    uv_sphere(mark, (0, 0.46, 0.10), (0.05, 0.035, 0.07), 8, 6)
+    uv_sphere(mark, (0, 0.46, 0.20), (0.035, 0.025, 0.055), 8, 6)
+    add(mark, 'abdomen', 3)
     # Two meshes so carmine and chartreuse stay separate glossy bulbs.
     chart = new_bmesh()
     carm = new_bmesh()
@@ -294,7 +297,8 @@ def build_geometry():
     materials = [
         glossy('Obsidian', OBSIDIAN, 0.16, 0.62),
         glossy('Bone', BONE, 0.32, 0.35),
-        glossy('Ember', (0.05, 0.01, 0.008, 1), 0.4, 0.0, EMBER, 1.35),
+        glossy('Ember', (0.08, 0.015, 0.01, 1), 0.35, 0.0, EMBER, 3.4),
+        glossy('Glyph', (0.12, 0.02, 0.015, 1), 0.4, 0.0, CARMINE, 0.7),
     ]
     body_obj = mesh_object('SkitterBody', body, materials, groups)
     # Legs share the same group index space only if built into the same dict.
@@ -306,7 +310,7 @@ def build_geometry():
     leg_obj = mesh_object('SkitterLegs', legs, materials, groups)
     eye_groups = {'thorax': 0}
     chart_obj = mesh_object('SkitterEyes', chart, [glossy('Eye', CHARTREUSE, 0.12, 0.05, CHARTREUSE, 2.2)], eye_groups)
-    carm_obj = mesh_object('SkitterCarmine', carm, [glossy('EyeRed', CARMINE, 0.12, 0.05, CARMINE, 1.6)], eye_groups)
+    carm_obj = mesh_object('SkitterCore', carm, [glossy('EyeRed', CARMINE, 0.08, 0.1, CARMINE, 2.4)], eye_groups)
     return body_obj, leg_obj, chart_obj, carm_obj, chains, fangs, groups
 
 
@@ -603,10 +607,10 @@ def bake(body, legs):
     ao = list(images['ao'].pixels)
     base = [1.0] * len(ao)
     for i in range(0, len(ao), 4):
-        shade = 0.45 + 0.55 * ao[i]
-        base[i] = 0.025 * shade
-        base[i + 1] = 0.016 * shade
-        base[i + 2] = 0.014 * shade
+        shade = 0.82 + 0.18 * ao[i]
+        base[i] = 0.11 * shade
+        base[i + 1] = 0.055 * shade
+        base[i + 2] = 0.045 * shade
         base[i + 3] = 1.0
     images['base'].pixels.foreach_set(base)
     images['base'].update()
