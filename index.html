@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en" data-mode="title">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#140e10" />
+    <meta name="description" content="Impulse Arena — a fast kiln-night arena shooter for the browser." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Arena" />
+    <title>Impulse Arena</title>
+    <link rel="icon" href="%BASE_URL%icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="shade"></div>
+    <div id="vignette"></div>
+    <div id="dir" aria-hidden="true"></div>
+    <div id="crosshair" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+      <b class="pip"></b>
+      <i id="hitmark"><em id="hit-text"></em></i>
+    </div>
+
+    <div id="hud">
+      <div id="scoreboard">
+        <b id="score">0</b>
+        <span id="combo">x1</span>
+      </div>
+      <div id="wave-label">Wave 01</div>
+      <div id="boss" hidden>
+        <span>Kiln Warden</span>
+        <div class="bar"><i id="boss-fill"></i></div>
+      </div>
+      <div id="health">
+        <div class="bar hp"><i id="hp-fill"></i></div>
+        <div class="bar shield"><i id="shield-fill" hidden></i></div>
+        <em id="hp-num">100</em>
+        <div id="dash"><i id="dash-fill"></i></div>
+      </div>
+      <div id="weapon">
+        <b id="weapon-name">Rivet</b>
+        <span id="ammo">30 / 90</span>
+      </div>
+      <ul id="buffs"></ul>
+      <div id="auto-badge" hidden>Auto</div>
+      <p id="lockhint" hidden>Click to aim</p>
+      <button id="btn-pause" type="button" aria-label="Pause">II</button>
+    </div>
+
+    <div id="banner" hidden>
+      <p id="banner-kicker"></p>
+      <h2 id="banner-title"></h2>
+    </div>
+    <div id="toast" hidden></div>
+
+    <section id="drill" hidden>
+      <p class="kicker">Drill</p>
+      <ul>
+        <li data-step="move">Move</li>
+        <li data-step="look">Look</li>
+        <li data-step="fire">Hit the stake</li>
+        <li data-step="dash">Dash</li>
+        <li data-step="jump">Jump</li>
+      </ul>
+      <p id="drill-hint"></p>
+      <button id="btn-skip" type="button" class="ghost">Skip drill</button>
+    </section>
+
+    <section id="title">
+      <div class="title-grid">
+        <div class="brand">
+          <div class="brand-row">
+            <svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-width="1.25" />
+              <path d="M32 14 L48 44 H16 Z" fill="none" stroke="currentColor" stroke-width="1.25" />
+              <circle cx="32" cy="30" r="2.4" fill="#e23b32" stroke="none" />
+            </svg>
+            <p class="kicker brand-kicker">Impulse</p>
+          </div>
+          <h1>Arena</h1>
+          <p class="sub">Wave survival in the kiln</p>
+          <i class="rule"></i>
+        </div>
+        <div class="menu plate">
+          <div class="maps" role="group" aria-label="Arena">
+            <button type="button" class="map selected" data-map="crucible" aria-pressed="true">
+              <strong>Crucible</strong>
+              <small>Closed kiln</small>
+            </button>
+            <button type="button" class="map" data-map="flue" aria-pressed="false">
+              <strong>Flue</strong>
+              <small>Columned hall</small>
+            </button>
+            <button type="button" class="map" data-map="yard" aria-pressed="false">
+              <strong>Cooling Yard</strong>
+              <small>Open slag</small>
+            </button>
+          </div>
+          <div class="actions">
+            <button id="btn-play" type="button" class="primary">Drop in</button>
+            <button id="btn-drill" type="button" class="ghost">Drill</button>
+            <button id="btn-settings" type="button" class="ghost">Settings</button>
+          </div>
+          <p class="hint desk">WASD move · mouse aim and fire · Shift dash · Space jump · 1–3 weapons · wheel swaps · Esc pause</p>
+          <p class="hint touch-only">Stick moves · drag the right side to aim · fire, jump, dash, and swap sit under your thumb</p>
+          <div class="scores-block">
+            <p class="kicker">High marks</p>
+            <p id="best-line">Best —</p>
+            <ol id="scores"></ol>
+          </div>
+          <a class="arcade" href="https://impulsebsd.github.io/">Impulse arcade</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings" hidden>
+      <div class="plate">
+        <p class="kicker">Rig</p>
+        <h2>Settings</h2>
+        <label class="field">Sensitivity <b id="sens-out">100%</b>
+          <input id="sens" type="range" min="0.4" max="2" step="0.05" value="1" />
+        </label>
+        <label class="check"><input id="invert" type="checkbox" /> Invert look</label>
+        <label class="field">Quality
+          <select id="quality">
+            <option value="auto">Auto</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <label class="field">Volume <b id="volume-out">85%</b>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.85" />
+        </label>
+        <label class="field">Music <b id="music-out">40%</b>
+          <input id="music" type="range" min="0" max="1" step="0.01" value="0.4" />
+        </label>
+        <label class="check"><input id="autofire" type="checkbox" /> Auto-fire on target</label>
+        <button id="btn-settings-close" type="button" class="primary">Close</button>
+      </div>
+    </section>
+
+    <section id="modal" hidden>
+      <div class="plate">
+        <p class="kicker" id="modal-kicker"></p>
+        <h2 id="modal-title"></h2>
+        <div id="modal-body"></div>
+        <div id="modal-actions" class="actions"></div>
+      </div>
+    </section>
+
+    <div id="touch">
+      <div id="stick-zone">
+        <div id="stick"><i id="stick-knob"></i></div>
+      </div>
+      <div id="look-zone"></div>
+      <div id="cluster">
+        <button id="btn-dash" type="button">Dash</button>
+        <button id="btn-jump" type="button">Jump</button>
+        <button id="btn-swap" type="button">Swap</button>
+        <button id="btn-fire" type="button">Fire</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
