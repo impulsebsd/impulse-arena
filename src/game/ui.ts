@@ -101,12 +101,35 @@ export class Ui {
   private readonly music = must<HTMLInputElement>('music')
   private readonly musicOut = must<HTMLElement>('music-out')
   private readonly auto = must<HTMLInputElement>('autofire')
+  private readonly mapCanvas: HTMLCanvasElement
+  private readonly mapCtx: CanvasRenderingContext2D
+  private readonly pings: HTMLElement
+  private readonly pingPool: HTMLElement[] = []
   private bannerTimer = 0
   private toastTimer = 0
   private lastCombo = 1
 
   constructor(handlers: Handlers) {
     this.handlers = handlers
+    const hud = must<HTMLElement>('hud')
+    this.mapCanvas = document.createElement('canvas')
+    this.mapCanvas.id = 'minimap'
+    this.mapCanvas.width = 180
+    this.mapCanvas.height = 180
+    hud.appendChild(this.mapCanvas)
+    const ctx = this.mapCanvas.getContext('2d')
+    if (!ctx) throw new Error('Minimap canvas is unavailable')
+    this.mapCtx = ctx
+    this.pings = document.createElement('div')
+    this.pings.id = 'pings'
+    hud.appendChild(this.pings)
+    for (let i = 0; i < 16; i++) {
+      const pip = document.createElement('i')
+      pip.className = 'ping'
+      pip.hidden = true
+      this.pings.append(pip)
+      this.pingPool.push(pip)
+    }
     must<HTMLButtonElement>('btn-play').addEventListener('click', () => handlers.onPlay())
     must<HTMLButtonElement>('btn-drill').addEventListener('click', () => handlers.onDrill())
     must<HTMLButtonElement>('btn-settings').addEventListener('click', () => handlers.onOpenSettings('title'))
@@ -231,6 +254,54 @@ export class Ui {
 
   showDrill(on: boolean) {
     this.drill.hidden = !on
+  }
+
+  setRadar(
+    px: number,
+    pz: number,
+    yaw: number,
+    enemies: { x: number; z: number }[],
+    bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+    pings: { x: number; y: number }[],
+  ) {
+    const ctx = this.mapCtx
+    const size = this.mapCanvas.width
+    ctx.clearRect(0, 0, size, size)
+    ctx.fillStyle = 'rgba(18, 10, 10, 0.72)'
+    ctx.fillRect(0, 0, size, size)
+    const spanX = Math.max(1, bounds.maxX - bounds.minX)
+    const spanZ = Math.max(1, bounds.maxZ - bounds.minZ)
+    const pad = 10
+    const plot = (x: number, z: number) => ({
+      x: pad + ((x - bounds.minX) / spanX) * (size - pad * 2),
+      y: pad + ((bounds.maxZ - z) / spanZ) * (size - pad * 2),
+    })
+    ctx.strokeStyle = 'rgba(215, 203, 184, 0.45)'
+    ctx.strokeRect(pad, pad, size - pad * 2, size - pad * 2)
+    ctx.fillStyle = '#e23b32'
+    for (const enemy of enemies) {
+      const point = plot(enemy.x, enemy.z)
+      ctx.fillRect(point.x - 2, point.y - 2, 4, 4)
+    }
+    const player = plot(px, pz)
+    ctx.save()
+    ctx.translate(player.x, player.y)
+    ctx.rotate(-yaw)
+    ctx.fillStyle = '#d6f25c'
+    ctx.beginPath()
+    ctx.moveTo(0, -6)
+    ctx.lineTo(4, 5)
+    ctx.lineTo(-4, 5)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+    this.pingPool.forEach((pip, index) => {
+      const ping = pings[index]
+      pip.hidden = !ping
+      if (!ping) return
+      pip.style.left = `${ping.x}px`
+      pip.style.top = `${ping.y}px`
+    })
   }
 
   bossBar(active: boolean, hp: number, max: number) {

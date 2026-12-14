@@ -14,15 +14,15 @@ export function planWave(wave: number): { entries: WaveEntry[]; boss: boolean } 
       boss: true,
       entries: [
         { kind: 'boss', count: 1 },
-        { kind: 'caster', count: Math.min(4, tier + 1) },
-        { kind: 'skitter', count: Math.min(4, tier) },
+        { kind: 'caster', count: Math.min(5, tier + 2) },
+        { kind: 'skitter', count: Math.min(6, tier + 2) },
       ],
     }
   }
-  let skitter = 3 + Math.floor(wave * 1.15)
-  const caster = wave >= 2 ? 1 + Math.floor((wave - 1) / 2) : 0
-  const bulwark = wave >= 3 ? 1 + Math.floor((wave - 3) / 3) : 0
-  while (skitter + caster + bulwark > 12) skitter -= 1
+  let skitter = 4 + Math.floor(wave * 1.35)
+  const caster = wave >= 2 ? 2 + Math.floor((wave - 1) / 2) : 0
+  const bulwark = wave >= 3 ? 1 + Math.floor((wave - 2) / 2) : 0
+  while (skitter + caster + bulwark > 16) skitter -= 1
   const entries: WaveEntry[] = []
   if (skitter > 0) entries.push({ kind: 'skitter', count: skitter })
   if (caster > 0) entries.push({ kind: 'caster', count: caster })

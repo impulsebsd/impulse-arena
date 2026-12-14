@@ -779,11 +779,16 @@ function steer(enemy: Enemy, tx: number, tz: number, boxes: AABB[]) {
   dx /= len
   dz /= len
   const radius = enemy.radius
-  if (!circleBlocked(enemy.x + dx * 1.35, enemy.z + dz * 1.35, radius, boxes)) return { x: dx, z: dz }
-  const lx = -dz
-  const lz = dx
-  if (!circleBlocked(enemy.x + lx * 1.35, enemy.z + lz * 1.35, radius, boxes)) return { x: lx, z: lz }
-  return { x: dz, z: -dx }
+  const ahead = 1.8
+  if (!circleBlocked(enemy.x + dx * ahead, enemy.z + dz * ahead, radius, boxes)) return { x: dx, z: dz }
+  for (const turn of [0.7, -0.7, 1.25, -1.25, 1.9, -1.9]) {
+    const c = Math.cos(turn)
+    const s = Math.sin(turn)
+    const lx = dx * c - dz * s
+    const lz = dx * s + dz * c
+    if (!circleBlocked(enemy.x + lx * ahead, enemy.z + lz * ahead, radius * 0.85, boxes)) return { x: lx, z: lz }
+  }
+  return { x: dx * 0.35, z: dz * 0.35 }
 }
 
 function separate(a: Enemy, b: Enemy) {
