@@ -301,6 +301,7 @@ export class Game {
       this.input.dash,
       this.world.boxes,
       this.buffHaste > 0,
+      this.world.pits,
     )
     this.moving = clamp(Math.hypot(this.player.vx, this.player.vz) / 7.6, 0, 1)
     if (flags.jumped) this.audio.jump()
@@ -346,6 +347,7 @@ export class Game {
       pvx: this.player.vx,
       pvz: this.player.vz,
       boxes: this.world.boxes,
+      pits: this.world.pits,
       alive: this.horde.aliveCombat(),
       hurt: (amount, x, z) => this.hurtPlayer(amount, x, z),
       shot: (x, y, z, dx, dy, dz, speed, damage) => {
@@ -715,6 +717,14 @@ export class Game {
       this.camera.position.set(0, 78, 8)
       this.camera.lookAt(0, 0, 0)
       this.camera.fov = 50
+      this.camera.updateProjectionMatrix()
+      this.aimSun()
+      return
+    }
+    if (this.vista) {
+      this.camera.position.set(34, 22, 26)
+      this.camera.lookAt(-1, 1.4, -2)
+      this.camera.fov = 38
       this.camera.updateProjectionMatrix()
       this.aimSun()
       return
@@ -1096,24 +1106,46 @@ export class Game {
     this.applyQuality()
   }
 
-  private pose(kind: 'wave' | 'far' | 'overhead' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
+  private vista = false
+
+  private pose(kind: 'wave' | 'far' | 'overhead' | 'angled' | 'deck' | 'trench' | 'zone' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
     return this.modelsPromise.then(() => this.poseNow(kind))
   }
 
-  private poseNow(kind: 'wave' | 'far' | 'overhead' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
+  private poseNow(kind: 'wave' | 'far' | 'overhead' | 'angled' | 'deck' | 'trench' | 'zone' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
     this.startRun(false)
     this.hold = true
     this.overview = kind === 'overhead'
-    this.portrait = kind !== 'wave' && kind !== 'boss' && kind !== 'far'
+    this.vista = kind === 'angled'
+    this.portrait = kind !== 'wave' && kind !== 'boss' && kind !== 'far' && kind !== 'deck' && kind !== 'trench' && kind !== 'zone' && kind !== 'angled'
     if (kind === 'far') {
       this.player.x = 16
       this.player.z = -18
       this.player.yaw = yawTo(16, -18, 0, 4)
     }
-    if (kind === 'overhead') {
+    if (kind === 'overhead' || kind === 'angled') {
       this.player.x = 0
       this.player.z = 6
       this.player.yaw = yawTo(0, 6, 0, 0)
+    }
+    if (kind === 'deck') {
+      this.player.x = 0
+      this.player.y = 3.55
+      this.player.z = -4
+      this.player.yaw = yawTo(0, -4, 0, -18)
+      this.player.pitch = -0.14
+    }
+    if (kind === 'trench') {
+      this.player.x = 0
+      this.player.y = -1.7
+      this.player.z = 12
+      this.player.yaw = yawTo(0, 12, 0, 4)
+      this.player.pitch = 0.05
+    }
+    if (kind === 'zone') {
+      this.player.x = 6
+      this.player.z = 0
+      this.player.yaw = yawTo(6, 0, 18, 8)
     }
     this.horde.clear()
     const forward = forwardOf(this.player.yaw)
@@ -1149,10 +1181,24 @@ export class Game {
       this.player.hp = 61
       this.arsenal.switchTo(2)
       this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
-    } else if (kind === 'wave' || kind === 'far' || kind === 'overhead') {
+    } else if (kind === 'wave' || kind === 'far' || kind === 'overhead' || kind === 'angled' || kind === 'deck' || kind === 'trench' || kind === 'zone') {
       this.director.wave = 3
       this.director.phase = 'combat'
-      if (kind === 'overhead') {
+      if (kind === 'deck' || kind === 'zone' || kind === 'trench') {
+        const spots: [Enemy['kind'], number, number][] = kind === 'deck'
+          ? [['skitter', -8, -8], ['bulwark', 7, -9], ['caster', 4, -14]]
+          : kind === 'trench'
+            ? [['skitter', -6, 8], ['bulwark', 5, 6], ['caster', 0, 4]]
+            : [['skitter', 14, 4], ['bulwark', 16, 12], ['caster', 12, 10]]
+        for (const [enemyKind, x, z] of spots) {
+          const enemy = this.horde.spawn(enemyKind, x, z, 3)
+          if (!enemy) continue
+          enemy.spawnT = 0
+          enemy.group.visible = true
+          enemy.state = 'chase'
+          enemy.yaw = yawTo(x, z, this.player.x, this.player.z)
+        }
+      } else if (kind === 'overhead') {
         const spots: [Enemy['kind'], number, number][] = [
           ['skitter', -14, -6],
           ['skitter', 12, 8],

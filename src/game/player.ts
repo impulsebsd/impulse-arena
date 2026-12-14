@@ -81,6 +81,7 @@ export class Player {
     dash: boolean,
     boxes: AABB[],
     haste: boolean,
+    pits: { minX: number; maxX: number; minZ: number; maxZ: number; y: number }[] = [],
   ): StepFlags {
     const flags: StepFlags = { jumped: false, dashed: false, landed: false }
     const forward = forwardOf(this.yaw)
@@ -127,7 +128,7 @@ export class Player {
     const beforeVy = this.vy
     this.vy -= 28 * dt
     const wasGrounded = this.grounded
-    const moved = moveBody(this.x, this.y, this.z, this.vx, this.vy, this.vz, this.radius, this.height, boxes, dt)
+    const moved = moveBody(this.x, this.y, this.z, this.vx, this.vy, this.vz, this.radius, this.height, boxes, dt, pits)
     this.x = moved.x
     this.y = moved.y
     this.z = moved.z

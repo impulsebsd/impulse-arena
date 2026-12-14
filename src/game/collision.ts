@@ -12,6 +12,7 @@ export function moveBody(
   height: number,
   boxes: AABB[],
   dt: number,
+  pits: Pit[] = [],
 ): { x: number; y: number; z: number; vy: number; grounded: boolean } {
   let nx = x + vx * dt
   let ny = y + vy * dt
@@ -82,8 +83,9 @@ export function moveBody(
     if (!touched) break
   }
 
-  if (ny <= 0) {
-    ny = 0
+  const ground = groundLevel(nx, nz, pits)
+  if (ny <= ground) {
+    ny = ground
     if (vy < 0) vy = 0
     grounded = true
   }
@@ -122,12 +124,27 @@ export function resolveCircle(x: number, z: number, radius: number, boxes: AABB[
   return { x: nx, z: nz }
 }
 
-export function floorHeight(x: number, z: number, boxes: AABB[]): number {
-  let y = 0
+export interface Pit {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+  y: number
+}
+
+export function groundLevel(x: number, z: number, pits: Pit[]): number {
+  for (const pit of pits) {
+    if (x > pit.minX && x < pit.maxX && z > pit.minZ && z < pit.maxZ) return pit.y
+  }
+  return 0
+}
+
+export function floorHeight(x: number, z: number, boxes: AABB[], pits: Pit[] = []): number {
+  let y = groundLevel(x, z, pits)
   for (const box of boxes) {
     if (x < box.minX || x > box.maxX || z < box.minZ || z > box.maxZ) continue
     const thick = box.maxY - box.minY
-    if (box.maxY > y && box.maxY <= 2.4 && (box.minY <= 0.08 || thick < 0.7)) y = box.maxY
+    if (box.maxY > y && box.maxY <= 4.8 && (box.minY <= 0.08 || thick < 0.7)) y = box.maxY
   }
   return y
 }

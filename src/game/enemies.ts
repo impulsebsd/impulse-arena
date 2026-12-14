@@ -13,6 +13,7 @@ export interface Brain {
   pvx: number
   pvz: number
   boxes: AABB[]
+  pits: { minX: number; maxX: number; minZ: number; maxZ: number; y: number }[]
   alive: number
   hurt: (amount: number, fromX: number, fromZ: number) => void
   shot: (x: number, y: number, z: number, dx: number, dy: number, dz: number, speed: number, damage: number) => void
@@ -283,6 +284,7 @@ export class Horde {
       pvx: 0,
       pvz: 0,
       boxes: [],
+      pits: [],
       alive: 1,
       hurt: () => {},
       shot: () => {},
@@ -350,11 +352,11 @@ export class Horde {
       for (let j = i + 1; j < list.length; j++) separate(list[i], list[j])
     }
     for (const enemy of list) {
-      enemy.floorY = floorHeight(enemy.x, enemy.z, brain.boxes)
+      enemy.floorY = floorHeight(enemy.x, enemy.z, brain.boxes, brain.pits)
       const resolved = resolveCircle(enemy.x, enemy.z, enemy.radius * 0.85, blockers(brain.boxes, enemy.floorY))
       enemy.x = resolved.x
       enemy.z = resolved.z
-      enemy.floorY = floorHeight(enemy.x, enemy.z, brain.boxes)
+      enemy.floorY = floorHeight(enemy.x, enemy.z, brain.boxes, brain.pits)
       enemy.group.position.set(enemy.x, enemy.floorY + enemy.hover, enemy.z)
       enemy.group.rotation.y = enemy.yaw
       this.finishVisual(enemy, brain)
@@ -418,7 +420,7 @@ export class Horde {
     const dist = Math.hypot(dx, dz) || 1
     face(enemy, brain.px, brain.pz, enemy.state === 'lunge' ? 0 : 7, brain.dt)
     if (enemy.state === 'chase') {
-      const dir = steer(enemy, brain.px, brain.pz, brain.boxes)
+      const dir = steer(enemy, brain.px, brain.pz, brain.boxes, brain.pits)
       const speed = 4.7
       enemy.vx = dir.x * speed
       enemy.vz = dir.z * speed
@@ -510,7 +512,7 @@ export class Horde {
       tx = enemy.x + -dz / dist * 3
       tz = enemy.z + dx / dist * 3
     }
-    const dir = steer(enemy, tx, tz, brain.boxes)
+    const dir = steer(enemy, tx, tz, brain.boxes, brain.pits)
     enemy.vx = dir.x * 2.5
     enemy.vz = dir.z * 2.5
     enemy.ring.visible = false
@@ -566,7 +568,7 @@ export class Horde {
       if (enemy.timer <= 0) enemy.state = 'chase'
       return
     }
-    const dir = steer(enemy, brain.px, brain.pz, brain.boxes)
+    const dir = steer(enemy, brain.px, brain.pz, brain.boxes, brain.pits)
     enemy.vx = dir.x * 2.15
     enemy.vz = dir.z * 2.15
     if (dist < 5 && enemy.cooldown <= 0) {
@@ -590,7 +592,7 @@ export class Horde {
     if (enemy.beam) enemy.beam.visible = false
     if (enemy.state === 'chase' || enemy.state === 'approach') {
       const desired = dist > 11 ? 1 : dist < 7.5 ? -1 : 0
-      const dir = steer(enemy, brain.px, brain.pz, brain.boxes)
+      const dir = steer(enemy, brain.px, brain.pz, brain.boxes, brain.pits)
       enemy.vx = dir.x * 2.3 * desired
       enemy.vz = dir.z * 2.3 * desired
       if (desired < 0) {
@@ -775,7 +777,7 @@ function face(enemy: Enemy, tx: number, tz: number, rate: number, dt: number) {
   enemy.yaw += diff
 }
 
-function steer(enemy: Enemy, tx: number, tz: number, boxes: AABB[]) {
+function steer(enemy: Enemy, tx: number, tz: number, boxes: AABB[], pits: Brain['pits']) {
   let dx = tx - enemy.x
   let dz = tz - enemy.z
   const len = Math.hypot(dx, dz) || 1
@@ -783,7 +785,7 @@ function steer(enemy: Enemy, tx: number, tz: number, boxes: AABB[]) {
   dz /= len
   const radius = enemy.radius
   const ahead = 1.8
-  const walls = blockers(boxes, floorHeight(enemy.x, enemy.z, boxes))
+  const walls = blockers(boxes, floorHeight(enemy.x, enemy.z, boxes, pits))
   if (!circleBlocked(enemy.x + dx * ahead, enemy.z + dz * ahead, radius, walls)) return { x: dx, z: dz }
   for (const turn of [0.7, -0.7, 1.25, -1.25, 1.9, -1.9]) {
     const c = Math.cos(turn)
