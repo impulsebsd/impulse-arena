@@ -40,9 +40,16 @@ Clips used: Flying_Idle, Fast_Flying, Headbutt, HitReact, Death. The dragon is s
 
 ## Runners
 
-Remote players are an original armored rifleman built in Blender for this game (`tools/blender/runner.py`, `public/models/fighter.glb`). Adult proportions, a closed helm with no face, and a rifle. Charcoal plate, bone trim, a carmine sash. Each runner’s accent glows in the visor.
+Remote players use Quaternius’s Swat from Ultimate Modular Characters, recolored for the kiln and packed as `public/models/fighter.glb`.
 
-Clips: Idle, Run, StrafeLeft, StrafeRight, Shoot, Death. The figure is about 1.8 m, roughly eight heads tall.
+- **Model:** Swat, Ultimate Modular Characters
+- **Author:** Quaternius
+- **Source:** https://quaternius.com/packs/ultimatemodularcharacters.html
+- **License:** CC0 1.0 Universal
+
+The sidearm that shipped on the rig is hidden. The rifle is the Rifle from Quaternius’s Sci-Fi Gun pack (https://quaternius.com/packs/scifigun.html, also CC0), skinned to the right hand bone. Charcoal plate, bone cloth, carmine on the mask and the belt. The visor is its own mesh so each runner’s accent glows there.
+
+Clips kept from the pack: Idle (Idle_Gun), Run, StrafeLeft (Run_Left), StrafeRight (Run_Right), Shoot (Gun_Shoot), Death. The figure is about 1.85 m.
 
 ## Engine
 

@@ -79,7 +79,12 @@ export interface ArenaApi {
     score: () => number
     aim: (yaw: number, pitch: number) => void
     foes?: () => { x: number; y: number; z: number }[]
+    self?: () => number
+    bodies?: () => { id: number; x: number; y: number; z: number; yaw: number; hp: number }[]
+    pin?: (id: number, clip: string | null, time?: number) => boolean
   }
+  bare?: (on: boolean) => void
+  zoom?: (fov: number) => void
   layouts?: () => Record<string, unknown>
 }
 

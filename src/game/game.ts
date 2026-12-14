@@ -99,6 +99,7 @@ export class Game {
   private spawnZ = 0
   private vignette = 0
   private moving = 0
+  private bareShot = false
   private orbit = 0.4
   private baseFov = 74
   private settingsOpen = false
@@ -201,6 +202,13 @@ export class Game {
       pose: (kind) => this.pose(kind),
       lookAtNearest: () => this.lookAtNearest(),
       layouts: () => this.dumpLayouts(),
+      bare: (on) => {
+        this.bareShot = on
+        if (on) this.view.hide()
+      },
+      zoom: (fov) => {
+        this.baseFov = fov
+      },
     }
     this.net = new NetBridge(this.netHost())
   }
@@ -256,15 +264,14 @@ export class Game {
       } else if (this.mode === 'playing' && !this.hold) {
         if (!this.net?.frame(dt)) this.simulate(dt)
         this.applyPlayCamera()
-        this.view.show(this.arsenal.id)
-        this.view.update(dt, this.time, this.moving, this.reduce)
+        this.presentView(dt, this.moving)
         this.syncHud()
         this.net?.paintLabel()
         this.audio.update()
         this.measure(dt)
       } else if (this.mode === 'playing') {
         this.applyPlayCamera()
-        if (this.portrait) this.view.hide()
+        if (this.portrait || this.bareShot) this.view.hide()
         else {
           this.view.show(this.arsenal.id)
           this.view.update(dt, this.time, 0, true)
@@ -273,7 +280,8 @@ export class Game {
         this.syncHud()
       } else {
         this.applyPlayCamera()
-        this.view.show(this.arsenal.id)
+        if (this.bareShot) this.view.hide()
+        else this.view.show(this.arsenal.id)
         this.particles.update(dt)
       }
       tickForges(this.world.forges, this.time)
@@ -698,6 +706,15 @@ export class Game {
       this.player.z + _forward.z * 0.55 + rz * 0.18,
     )
     return out
+  }
+
+  private presentView(dt: number, moving: number) {
+    if (this.bareShot) {
+      this.view.hide()
+      return
+    }
+    this.view.show(this.arsenal.id)
+    this.view.update(dt, this.time, moving, this.reduce)
   }
 
   private applyPlayCamera() {

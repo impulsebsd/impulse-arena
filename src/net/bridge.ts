@@ -128,6 +128,9 @@ export class NetBridge {
           this.host.player.pitch = pitch
         },
         foes: () => (this.world?.enemies ?? []).filter((enemy) => enemy.hp > 0).map((enemy) => ({ x: enemy.x, y: enemy.y, z: enemy.z })),
+        self: () => this.selfId,
+        bodies: () => (this.world?.players ?? []).map((player) => ({ id: player.id, x: player.x, y: player.y, z: player.z, yaw: player.yaw, hp: player.hp })),
+        pin: (id: number, clip: string | null, time?: number) => this.avatars.pin(id, clip, time),
       }
     }
   }

@@ -10,6 +10,7 @@ interface Puppet {
   actions: Map<string, THREE.AnimationAction>
   current: string
   shootUntil: number
+  pinned: string | null
   x: number
   z: number
   name: string
@@ -50,9 +51,9 @@ export class Avatars {
       puppet.root.position.set(player.snap.x, player.snap.y, player.snap.z)
       puppet.root.rotation.y = player.snap.yaw
       const shooting = puppet.shootUntil > performance.now()
-      const clip = down ? 'Death' : shooting ? 'Shoot' : gait(player.snap.x - puppet.x, player.snap.z - puppet.z, player.snap.yaw, speed)
+      const clip = puppet.pinned ?? (down ? 'Death' : shooting ? 'Shoot' : gait(player.snap.x - puppet.x, player.snap.z - puppet.z, player.snap.yaw, speed))
       puppet.play(clip)
-      puppet.mixer.update(dt)
+      if (!puppet.pinned) puppet.mixer.update(dt)
       puppet.x = player.snap.x
       puppet.z = player.snap.z
       const flicker = (player.snap.flags & PlayerFlags.invuln) !== 0 && Math.floor(performance.now() / 80) % 2 === 0
@@ -67,9 +68,33 @@ export class Avatars {
 
   kick(id: number) {
     const puppet = this.puppets.get(id)
-    if (!puppet) return
+    if (!puppet || puppet.pinned) return
     puppet.shootUntil = performance.now() + 220
     puppet.play('Shoot', true)
+  }
+
+  /** Hold a remote figure on one frame. Used by the close-up capture. */
+  pin(id: number, clip: string | null, time = 0) {
+    const puppet = this.puppets.get(id)
+    if (!puppet) return false
+    puppet.pinned = clip
+    if (!clip) {
+      for (const action of puppet.actions.values()) action.paused = false
+      return true
+    }
+    for (const [name, action] of puppet.actions) {
+      if (name === clip) continue
+      action.stop()
+    }
+    const action = puppet.actions.get(clip)
+    if (!action) return false
+    action.reset().play()
+    action.setEffectiveWeight(1)
+    action.paused = true
+    action.time = time
+    puppet.current = clip
+    puppet.mixer.update(0.05)
+    return true
   }
 
   clear() {
@@ -111,6 +136,7 @@ export class Avatars {
       actions,
       current: '',
       shootUntil: 0,
+      pinned: null,
       x: 0,
       z: 0,
       name,

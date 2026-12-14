@@ -32,7 +32,7 @@ Three maps: Crucible, Flue, and Cooling Yard. Weapons are Rivet (carbine), Cinde
 
 Health, ammunition, and timed power-ups drop between waves. Score and combo are kept locally, with settings for sensitivity, invert, quality, volume, and music.
 
-Arenas, weapons, interface, and sound are original. The Skitter is an original model built in Blender. The caster, bulwark, and Kiln Warden are rigged CC0 characters: a Kay Lousberg skeleton mage and warrior, and a Quaternius dragon. Remote runners are an original armored rifleman built in Blender. See [CREDITS.md](CREDITS.md).
+Arenas, weapons, interface, and sound are original. The Skitter is an original model built in Blender. The caster, bulwark, and Kiln Warden are rigged CC0 characters: a Kay Lousberg skeleton mage and warrior, and a Quaternius dragon. Remote runners are Quaternius’s Swat, recolored charcoal, bone, and carmine, with a rifle from the same author’s Sci-Fi Gun pack. See [CREDITS.md](CREDITS.md).
 
 ## Online
 
