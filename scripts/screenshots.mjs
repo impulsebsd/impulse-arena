@@ -39,8 +39,15 @@ await shoot('gameplay', {}, async (page) => {
 
 await shoot('boss', {}, async (page) => {
   await page.evaluate(() => window.__ARENA__.pose('boss'))
-  await page.waitForTimeout(250)
+  await page.waitForTimeout(400)
 })
+
+for (const name of ['skitter', 'caster', 'bulwark', 'warden']) {
+  await shoot(name, {}, async (page) => {
+    await page.evaluate((kind) => window.__ARENA__.pose(kind), name)
+    await page.waitForTimeout(400)
+  })
+}
 
 await shoot(
   'phone-landscape',
