@@ -151,7 +151,7 @@ export function buildWorld(id: MapId): World {
     add(x, 2.55, z, 4.6, 0.32, 0.5, nickel)
   }
   const deckTop = 3.42
-  const deck = (x: number, z: number, gap: 'n' | 's' | 'e' | 'w') => {
+  const deck = (x: number, z: number, gap: 'n' | 's' | 'e' | 'w', bridge?: 'e' | 'w') => {
     add(x, deckTop - 0.12, z, 6.4, 0.24, 5.6, nickel)
     const rail = (rx: number, rz: number, sx: number, sy: number, sz: number) => add(rx, deckTop + 0.42, rz, sx, 0.84, sz, slag)
     if (gap !== 'n') rail(x, z - 2.6, 6.2, 0.84, 0.16)
@@ -164,8 +164,17 @@ export function buildWorld(id: MapId): World {
       rail(x - 2.2, z + 2.6, 1.8, 0.84, 0.16)
       rail(x + 2.2, z + 2.6, 1.8, 0.84, 0.16)
     }
-    if (gap !== 'w') rail(x - 3.1, z, 0.16, 0.84, 5.2)
-    if (gap !== 'e') rail(x + 3.1, z, 0.16, 0.84, 5.2)
+    const side = (which: 'e' | 'w', cx: number) => {
+      if (gap === which) return
+      if (bridge === which) {
+        rail(cx, z - 1.9, 0.16, 0.84, 1.4)
+        rail(cx, z + 1.9, 0.16, 0.84, 1.4)
+        return
+      }
+      rail(cx, z, 0.16, 0.84, 5.2)
+    }
+    side('w', x - 3.1)
+    side('e', x + 3.1)
   }
   const furnace = (x: number, z: number) => {
     add(x, 2.5, z, 7.2, 5, 5.4, walls)
@@ -205,21 +214,24 @@ export function buildWorld(id: MapId): World {
     group.add(slab)
     add(x - 2.7, -0.55, z, 0.4, 2.3, len, walls)
     add(x + 2.7, -0.55, z, 0.4, 2.3, len, walls)
-    for (let i = 0; i < 5; i++) {
-      const top = floorY + 0.34 * (i + 1)
-      add(x, (floorY + top) / 2, z - len / 2 + 0.55 + i * 0.7, 2.2, top - floorY, 0.7, nickel)
+    const steps = 8
+    const rise = -floorY / steps
+    const tread = 0.95
+    for (let i = 0; i < steps; i++) {
+      const top = floorY + rise * (i + 1)
+      const sz = z - len / 2 + tread * (steps - i)
+      add(x, (floorY + top) / 2, sz, 2.2, top - floorY, tread, nickel)
     }
     lamp(x, -0.4, z, 0xff6a3c, 8)
   }
 
-  const stair = (x: number, z: number, yaw: number, count: number, width: number) => {
-    const rise = 0.38
-    const tread = 0.9
+  const stair = (x: number, z: number, yaw: number, count: number, width: number, rise = 0.38, tread = 0.9) => {
     const fx = Math.sin(yaw)
     const fz = Math.cos(yaw)
     for (let i = 0; i < count; i++) {
       const h = rise * (i + 1)
-      add(x + fx * tread * i, h / 2, z + fz * tread * i, width, h, tread, nickel)
+      const alongX = Math.abs(fx) > Math.abs(fz)
+      add(x + fx * tread * i, h / 2, z + fz * tread * i, alongX ? tread : width, h, alongX ? width : tread, nickel)
     }
   }
 
@@ -234,10 +246,10 @@ export function buildWorld(id: MapId): World {
     add(0, 2.1, 0, 3.2, 4.2, 3.2, walls)
     add(-5.2, 1.6, -10, 3.4, 3.2, 7, walls)
     add(5.2, 1.6, -10, 3.4, 3.2, 7, walls)
-    stair(-10, -15, 0, 9, 2.4)
-    stair(10, -15, 0, 9, 2.4)
-    deck(-10, -4, 's')
-    deck(10, -4, 's')
+    stair(-10, -20.7, 0, 14, 2.4, 3.42 / 14, 1.05)
+    stair(10, -20.7, 0, 14, 2.4, 3.42 / 14, 1.05)
+    deck(-10, -4, 'n', 'e')
+    deck(10, -4, 'n', 'w')
     add(0, deckTop - 0.12, -4, 14, 0.24, 2.2, nickel)
     add(0, deckTop + 0.42, -5, 13.4, 0.84, 0.14, slag)
     add(0, deckTop + 0.42, -3, 13.4, 0.84, 0.14, slag)
@@ -334,8 +346,8 @@ export function buildWorld(id: MapId): World {
     rockCluster(group, boxes, 10, -7, 1.5)
     rockCluster(group, boxes, 28, 6, 1.3)
     seal(group, 0, 0, 2.1)
-    stair(-8, -12, 0, 9, 2.2)
-    deck(-8, -1, 's')
+    stair(-25.2, -1, Math.PI / 2, 14, 2.2, 3.42 / 14, 1.05)
+    deck(-8, -1, 'w')
     furnace(16, 0)
     gate(-28, 8)
     add(0, 1.04, 0, 2.4, 0.18, 8, nickel)
@@ -413,8 +425,8 @@ export function buildWorld(id: MapId): World {
   rockCluster(group, boxes, 6, -24, 1.4)
   rockCluster(group, boxes, -8, 24, 1.3)
   seal(group, -4, -2, 2.2)
-  stair(8, -8, 0, 9, 2.2)
-  deck(8, 3, 's')
+  stair(8, -13.7, 0, 14, 2.2, 3.42 / 14, 1.05)
+  deck(8, 3, 'n')
   furnace(-16, 10)
   chimneys(16, -16)
   add(8, 1.04, -4, 8, 0.18, 2.2, nickel)
