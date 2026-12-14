@@ -25,8 +25,8 @@ import { buildWorld, tickForges, type World } from './world'
 
 const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boolean; ssao: boolean; fxaa: boolean; bloomScale: number; strength: number }> = {
   low: { dpr: 1, shadow: 0, bloom: false, ssao: false, fxaa: false, bloomScale: 0.3, strength: 0 },
-  medium: { dpr: 1.15, shadow: 512, bloom: true, ssao: false, fxaa: false, bloomScale: 0.45, strength: 0.2 },
-  high: { dpr: 1.5, shadow: 1024, bloom: true, ssao: true, fxaa: true, bloomScale: 0.5, strength: 0.24 },
+  medium: { dpr: 1.15, shadow: 512, bloom: true, ssao: false, fxaa: false, bloomScale: 0.4, strength: 0.1 },
+  high: { dpr: 1.5, shadow: 1024, bloom: true, ssao: true, fxaa: true, bloomScale: 0.45, strength: 0.12 },
 }
 
 const _forward = new THREE.Vector3()
@@ -137,7 +137,8 @@ export class Game {
     }
 
     this.scene.background = null
-    this.scene.fog = new THREE.FogExp2(0x2a1816, 0.02)
+    this.scene.fog = new THREE.FogExp2(0x6a3428, 0.028)
+    this.renderer.setClearColor(0x4a2820, 1)
     const hemi = new THREE.HemisphereLight(0xe4d2c2, 0x2a1814, 1.05)
     this.scene.add(hemi)
     this.sun.position.set(16, 26, 10)
@@ -934,7 +935,7 @@ export class Game {
     this.mapId = id
     this.world = buildWorld(id)
     this.scene.add(this.world.group)
-    this.scene.fog = new THREE.FogExp2(0x2a1816, this.world.fog)
+    this.scene.fog = new THREE.FogExp2(0x6a3428, Math.max(0.022, this.world.fog))
     this.scene.background = null
     this.particles.setBounds(this.world.inner)
   }
@@ -965,7 +966,7 @@ export class Game {
         this.composer.addPass(new RenderPass(this.scene, this.camera))
       }
       if (profile.bloom) {
-        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), profile.strength, 0.28, 0.9)
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), profile.strength, 0.22, 0.98)
         this.composer.addPass(this.bloom)
       }
       if (profile.fxaa) {

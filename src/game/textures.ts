@@ -65,38 +65,37 @@ export function clayTexture() {
   floorTex = canvasTexture(512, 512, (ctx, w, h) => {
     ctx.fillStyle = '#2c1c18'
     ctx.fillRect(0, 0, w, h)
-    const tw = 96
-    const th = 96
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
+    const tw = 128
+    const th = 128
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
         const x = col * tw
         const y = row * th
-        const tone = 62 + ((row * 5 + col * 11) % 28)
-        ctx.fillStyle = `rgb(${shade(tone + 22)},${shade(tone)},${shade(tone - 10)})`
-        ctx.fillRect(x + 3, y + 3, tw - 6, th - 6)
-        ctx.strokeStyle = 'rgba(18,8,6,0.85)'
-        ctx.lineWidth = 3
-        ctx.strokeRect(x + 1.5, y + 1.5, tw - 3, th - 3)
-        ctx.strokeStyle = 'rgba(40,16,12,0.7)'
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.moveTo(x + 18, y + 22)
-        ctx.lineTo(x + 46, y + 58)
-        ctx.lineTo(x + 70, y + 40)
-        ctx.stroke()
-        if ((row + col) % 5 === 0) {
-          ctx.strokeStyle = 'rgba(226,70,42,0.55)'
-          ctx.lineWidth = 2
+        const tone = 92 + ((row * 17 + col * 9) % 22)
+        ctx.fillStyle = `rgb(${shade(tone + 18)},${shade(tone - 6)},${shade(tone - 18)})`
+        ctx.fillRect(x, y, tw, th)
+        ctx.fillStyle = 'rgba(20,10,8,0.45)'
+        ctx.fillRect(x, y, tw, 1)
+        ctx.fillRect(x, y, 1, th)
+        if ((row * 3 + col) % 4 === 0) {
+          ctx.fillStyle = 'rgba(18,10,8,0.28)'
           ctx.beginPath()
-          ctx.moveTo(x + tw - 4, y + 8)
-          ctx.lineTo(x + tw - 4, y + th - 8)
+          ctx.ellipse(x + 40 + (col % 3) * 12, y + 50, 18, 8, 0.4, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        if ((row + col) % 6 === 0) {
+          ctx.strokeStyle = 'rgba(90,28,18,0.35)'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(x + 22, y + 30)
+          ctx.lineTo(x + 58, y + 78)
           ctx.stroke()
         }
       }
     }
-    for (let i = 0; i < 1800; i++) {
-      const v = 30 + Math.random() * 40
-      ctx.fillStyle = `rgba(${v},${v * 0.7},${v * 0.5},0.15)`
+    for (let i = 0; i < 900; i++) {
+      const v = 40 + Math.random() * 30
+      ctx.fillStyle = `rgba(${v},${v * 0.55},${v * 0.4},0.08)`
       ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2)
     }
   })
@@ -162,27 +161,28 @@ export function skyTexture() {
   if (skyTex) return skyTex
   skyTex = canvasTexture(1024, 512, (ctx, w, h) => {
     const sky = ctx.createLinearGradient(0, 0, 0, h)
-    sky.addColorStop(0, '#10080c')
-    sky.addColorStop(0.42, '#1a1014')
-    sky.addColorStop(0.68, '#3a221c')
-    sky.addColorStop(0.82, '#8a4030')
-    sky.addColorStop(1, '#241410')
+    sky.addColorStop(0, '#140c10')
+    sky.addColorStop(0.22, '#2a1618')
+    sky.addColorStop(0.4, '#6a3024')
+    sky.addColorStop(0.5, '#c4623a')
+    sky.addColorStop(0.6, '#4a241c')
+    sky.addColorStop(1, '#140c0e')
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, w, h)
-    for (let i = 0; i < 36; i++) {
-      const x = Math.random() * w
-      const y = h * (0.55 + Math.random() * 0.28)
-      const grd = ctx.createRadialGradient(x, y, 4, x, y, 70 + Math.random() * 90)
-      grd.addColorStop(0, 'rgba(255,120,70,0.28)')
-      grd.addColorStop(1, 'rgba(255,80,40,0)')
+    for (let i = 0; i < 24; i++) {
+      const x = (i / 24) * w + 20
+      const y = h * 0.46
+      const grd = ctx.createRadialGradient(x, y, 4, x, y, 90)
+      grd.addColorStop(0, 'rgba(255,150,80,0.45)')
+      grd.addColorStop(1, 'rgba(180,50,30,0)')
       ctx.fillStyle = grd
       ctx.beginPath()
-      ctx.ellipse(x, y, 90 + Math.random() * 80, 22 + Math.random() * 16, 0, 0, Math.PI * 2)
+      ctx.ellipse(x, y, 110, 28, 0, 0, Math.PI * 2)
       ctx.fill()
     }
-    for (let i = 0; i < 80; i++) {
-      ctx.fillStyle = `rgba(255,210,170,${0.15 + Math.random() * 0.35})`
-      ctx.fillRect(Math.random() * w, Math.random() * h * 0.55, 1.5, 1.5)
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = `rgba(255,220,190,${0.2 + Math.random() * 0.45})`
+      ctx.fillRect(Math.random() * w, Math.random() * h * 0.42, 1.4, 1.4)
     }
   })
   skyTex.wrapS = THREE.ClampToEdgeWrapping

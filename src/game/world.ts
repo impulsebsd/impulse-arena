@@ -147,11 +147,15 @@ export function buildWorld(id: MapId): World {
       for (const sz of [-1, 1]) add(sx * c, 1.85, sz * c, corner, 3.7, corner, slag)
     }
     add(0, 1.65, 0, 2.5, 3.3, 2.5, walls)
+    let propIndex = 0
     for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) add(sx * 5.5, 0.42, sz * 5.2, 1.9, 0.84, 1.9, nickel)
+      for (const sz of [-1, 1]) {
+        placeProp(sx * 5.5, 0.42, sz * 5.2, 1.9, 0.84, 1.9, propIndex % 2 === 0 ? 'crate' : 'slag', boxes, group)
+        propIndex += 1
+      }
     }
-    add(7.4, 1.15, -1.1, 1.35, 2.3, 1.35, iron)
-    add(-7.3, 1.15, 1.5, 1.35, 2.3, 1.35, iron)
+    placeProp(7.4, 1.15, -1.1, 1.35, 2.3, 1.35, 'kiln', boxes, group)
+    placeProp(-7.3, 1.15, 1.5, 1.35, 2.3, 1.35, 'kiln', boxes, group)
     forge(-9.2, 2.6)
     forge(9.2, -2.6)
     const player = { x: 0, z: 12.4, yaw: yawTo(0, 12.4, 0, 0) }
@@ -241,7 +245,8 @@ export function buildWorld(id: MapId): World {
   props.forEach((prop, index) => {
     const [x, y, z, w, d] = prop
     const h = y * 2
-    add(x, y, z, w, h, d, index % 2 === 0 ? slag : iron)
+    const kind = h > 1.6 ? 'kiln' : index % 2 === 0 ? 'crate' : 'slag'
+    placeProp(x, y, z, w, h, d, kind, boxes, group)
   })
   forge(0, 0, 1.55)
   const player = { x: -13.4, z: -12.4, yaw: yawTo(-13.4, -12.4, 0, 0) }
@@ -270,6 +275,97 @@ export function buildWorld(id: MapId): World {
     inner: { minX: -16.4, maxX: 16.4, minY: 0, maxY: 4, minZ: -16.4, maxZ: 16.4 },
     forges,
   }
+}
+
+function placeProp(
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  kind: 'kiln' | 'crate' | 'slag',
+  boxes: AABB[],
+  group: THREE.Group,
+) {
+  boxes.push({
+    minX: x - w / 2,
+    maxX: x + w / 2,
+    minY: y - h / 2,
+    maxY: y + h / 2,
+    minZ: z - d / 2,
+    maxZ: z + d / 2,
+  })
+  const root = new THREE.Group()
+  root.position.set(x, y - h / 2, z)
+  if (kind === 'kiln') buildKiln(root, w, h, d)
+  else if (kind === 'crate') buildCrate(root, w, h, d)
+  else buildSlag(root, w, h, d)
+  group.add(root)
+}
+
+function buildKiln(root: THREE.Group, w: number, h: number, d: number) {
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, h * 0.78, d * 0.9), brickMaterial())
+  body.position.y = h * 0.42
+  body.castShadow = true
+  body.receiveShadow = true
+  const mouth = new THREE.Mesh(
+    new THREE.BoxGeometry(w * 0.42, h * 0.28, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0xff6a3c, emissive: 0xe23b32, emissiveIntensity: 0.55, roughness: 0.4 }),
+  )
+  mouth.position.set(0, h * 0.36, -d * 0.46)
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, h * 0.08, 0.1), new THREE.MeshStandardMaterial({ color: 0xc8beb4, roughness: 0.4, metalness: 0.4 }))
+  lip.position.set(0, h * 0.52, -d * 0.46)
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.08, w * 0.12, Math.max(0.25, h * 0.28), 6), brickMaterial())
+  chimney.position.set(w * 0.18, h * 0.9, 0)
+  root.add(body, mouth, lip, chimney)
+}
+
+function buildCrate(root: THREE.Group, w: number, h: number, d: number) {
+  const iron = new THREE.MeshStandardMaterial({ color: 0x8a7568, roughness: 0.45, metalness: 0.55 })
+  const band = new THREE.MeshStandardMaterial({ color: 0xd7cbb8, roughness: 0.35, metalness: 0.45 })
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, h * 0.72, d * 0.86), iron)
+  box.position.y = h * 0.4
+  box.castShadow = true
+  box.receiveShadow = true
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, h * 0.08, d * 0.9), band)
+  strap.position.y = h * 0.55
+  root.add(box, strap)
+  const rivet = new THREE.SphereGeometry(Math.min(w, d) * 0.06, 6, 5)
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const dot = new THREE.Mesh(rivet, band)
+      dot.position.set(sx * w * 0.32, h * 0.55, sz * d * 0.32)
+      root.add(dot)
+    }
+  }
+}
+
+function buildSlag(root: THREE.Group, w: number, h: number, d: number) {
+  const tones = [0x4a342c, 0x3a2822, 0x5c4036, 0x2e201c]
+  const lumps: [number, number, number, number][] = [
+    [0, 0.35, 0, 0.42],
+    [-0.28, 0.22, 0.12, 0.28],
+    [0.22, 0.2, -0.16, 0.3],
+    [0.05, 0.48, 0.18, 0.18],
+  ]
+  lumps.forEach((lump, index) => {
+    const [lx, ly, lz, s] = lump
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(Math.min(w, d) * s, 0),
+      new THREE.MeshStandardMaterial({ color: tones[index % tones.length], roughness: 0.9, metalness: 0.05 }),
+    )
+    rock.position.set(lx * w, ly * h, lz * d)
+    rock.rotation.set(index, index * 0.7, 0.4)
+    rock.castShadow = true
+    root.add(rock)
+  })
+  const ember = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xff6a3c, emissive: 0xe23b32, emissiveIntensity: 0.4, roughness: 0.4 }),
+  )
+  ember.position.set(0, h * 0.55, 0)
+  root.add(ember)
 }
 
 function furnish(group: THREE.Group, halfX: number, halfZ: number, height: number) {
@@ -301,7 +397,16 @@ function furnish(group: THREE.Group, halfX: number, halfZ: number, height: numbe
   const vent2 = vent.clone()
   vent2.position.set(-halfX + 0.2, height * 0.55, 0)
   group.add(vent2)
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(80, 28, 18), skyMaterial())
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.22, 8), metalMaterial())
+  bowl.position.set(-halfX + 0.7, 0.2, halfZ * 0.3)
+  const coals = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xff6a3c, emissive: 0xe23b32, emissiveIntensity: 0.5, roughness: 0.45 }),
+  )
+  coals.scale.y = 0.45
+  coals.position.set(-halfX + 0.7, 0.28, halfZ * 0.3)
+  group.add(bowl, coals)
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 20), skyMaterial())
   sky.frustumCulled = false
   sky.renderOrder = -1
   group.add(sky)
