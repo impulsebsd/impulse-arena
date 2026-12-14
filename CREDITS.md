@@ -38,6 +38,10 @@ Clips used: Idle, Walking_A, Running_A, 1H_Melee_Attack_Chop, Hit_A, Death_A. Th
 
 Clips used: Flying_Idle, Fast_Flying, Headbutt, HitReact, Death. The dragon is scaled to the boss’s height. Below half health the chest core flares.
 
+## Runners
+
+Remote players use an original rigged figure, the kiln runner, built for this game (`scripts/build-fighter.mjs`, `public/models/fighter.glb`). Charcoal plate, bone trim, a carmine visor, and a chartreuse lamp. Clips: Idle, Run, Shoot, Death. Each runner keeps the mesh and is tinted with one accent from that palette.
+
 ## Engine
 
 - **three.js** by the three.js authors, MIT License. https://github.com/mrdoob/three.js

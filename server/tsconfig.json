@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "isolatedModules": true
+  },
+  "include": ["src/**/*.ts", "../shared/**/*.ts", "../src/game/collision.ts", "../src/game/director.ts", "../src/game/util.ts", "../src/game/types.ts"]
+}

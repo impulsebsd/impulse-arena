@@ -70,6 +70,14 @@ export interface ArenaApi {
   command: (partial: Command) => void
   pose: (kind: 'wave' | 'boss') => void
   lookAtNearest: () => void
+  net?: {
+    code: () => string
+    phase: () => string
+    players: () => number
+    enemies: () => number
+    score: () => number
+    aim: (yaw: number, pitch: number) => void
+  }
 }
 
 export interface MapInfo {

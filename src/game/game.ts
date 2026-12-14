@@ -15,7 +15,7 @@ import { AudioBus } from './audio'
 import { Input } from './input'
 import { Player } from './player'
 import { Horde, type Enemy } from './enemies'
-import { Arsenal, Bolts, type WeaponDef } from './combat'
+import { Arsenal, Bolts, WEAPONS, type WeaponDef } from './combat'
 import { Viewmodel } from './viewmodel'
 import { Pickups } from './pickups'
 import { Particles, Streaks } from './particles'
@@ -24,6 +24,8 @@ import { Ui, type DrillSteps } from './ui'
 import { skyMaterial } from './textures'
 import { preloadFigures } from './figures'
 import { buildWorld, tickForges, type World } from './world'
+import { layoutOf, sameBoxes } from '../../shared/maps'
+import { NetBridge, type NetHost } from '../net/bridge'
 
 const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boolean; ssao: boolean; fxaa: boolean; bloomScale: number; strength: number }> = {
   low: { dpr: 1, shadow: 0, bloom: false, ssao: false, fxaa: false, bloomScale: 0.3, strength: 0 },
@@ -104,6 +106,7 @@ export class Game {
   private adaptAcc = 0
   private failed = false
   private script: { moveX: number; moveZ: number; fire: boolean; yawRate: number; until: number } | null = null
+  private net: NetBridge | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -185,7 +188,7 @@ export class Game {
     window.visualViewport?.addEventListener('resize', () => this.resize())
     document.addEventListener('pointerlockchange', () => this.onLockChange())
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.mode === 'playing') this.pause()
+      if (document.hidden && this.mode === 'playing' && !this.net?.ownsMatch) this.pause()
     })
     canvas.addEventListener('click', () => {
       if (this.mode === 'playing') this.requestLock()
@@ -196,6 +199,7 @@ export class Game {
       pose: (kind) => this.pose(kind),
       lookAtNearest: () => this.lookAtNearest(),
     }
+    this.net = new NetBridge(this.netHost())
   }
 
   start() {
@@ -231,6 +235,7 @@ export class Game {
     this.time += dt
     this.frame += 1
     if (!this.failed) {
+      this.net?.observe()
       this.input.capture = this.mode === 'playing' && !this.settingsOpen
       this.input.beginFrame(dt)
       this.consumePause()
@@ -246,11 +251,12 @@ export class Game {
         this.view.hide()
         this.particles.update(dt)
       } else if (this.mode === 'playing' && !this.hold) {
-        this.simulate(dt)
+        if (!this.net?.frame(dt)) this.simulate(dt)
         this.applyPlayCamera()
         this.view.show(this.arsenal.id)
         this.view.update(dt, this.time, this.moving, this.reduce)
         this.syncHud()
+        this.net?.paintLabel()
         this.audio.update()
         this.measure(dt)
       } else if (this.mode === 'playing') {
@@ -278,15 +284,7 @@ export class Game {
 
   private simulate(dt: number) {
     this.runT += dt
-    if (this.script) {
-      if (performance.now() > this.script.until) this.script = null
-      else {
-        this.input.moveX = this.script.moveX
-        this.input.moveZ = this.script.moveZ
-        if (this.script.fire) this.input.fire = true
-        this.player.yaw -= this.script.yawRate * dt
-      }
-    }
+    this.pullScript(dt)
     const sens = this.settings.sensitivity * (this.touch ? 1.45 : 1)
     this.player.applyLook(this.input.lookX, this.input.lookY, sens, this.settings.invertY)
     if (this.buffOver > 0) this.buffOver -= dt
@@ -930,14 +928,17 @@ export class Game {
       this.closeSettings()
       return
     }
-    if (this.mode === 'playing') this.pause()
+    if (this.mode === 'playing') {
+      if (this.net?.ownsMatch) return
+      this.pause()
+    }
     else if (this.mode === 'paused') this.resume()
   }
 
   private onLockChange() {
     const locked = document.pointerLockElement === this.canvas
     if (!locked) this.input.fire = false
-    if (!locked && this.mode === 'playing' && !this.touch && !this.webdriver && !this.settingsOpen) this.pause()
+    if (!locked && this.mode === 'playing' && !this.touch && !this.webdriver && !this.settingsOpen && !this.net?.ownsMatch) this.pause()
   }
 
   private requestLock() {
@@ -964,6 +965,7 @@ export class Game {
     this.scene.fog = new THREE.FogExp2(0x6a3428, Math.max(0.022, this.world.fog))
     this.scene.background = null
     this.particles.setBounds(this.world.inner)
+    if (!sameBoxes(layoutOf(id).boxes, this.world.boxes)) console.error(`Arena collision drifted on ${id}`)
   }
 
   private applyQuality() {
@@ -1133,6 +1135,109 @@ export class Game {
     const dz = z - this.player.z
     this.player.yaw = Math.atan2(-dx, -dz)
     this.player.pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.1, 1.1)
+  }
+
+  private pullScript(dt: number) {
+    if (!this.script) return
+    if (performance.now() > this.script.until) {
+      this.script = null
+      return
+    }
+    this.input.moveX = this.script.moveX
+    this.input.moveZ = this.script.moveZ
+    if (this.script.fire) this.input.fire = true
+    this.player.yaw -= this.script.yawRate * dt
+  }
+
+  private enterOnline(map: MapId, x: number, z: number, yaw: number) {
+    this.audio.unlock()
+    this.closeSettings()
+    this.loadMap(map)
+    this.hold = false
+    this.saved = true
+    this.dying = false
+    this.deathT = 0
+    this.score = 0
+    this.combo = 1
+    this.bestCombo = 1
+    this.kills = 0
+    this.shots = 0
+    this.hits = 0
+    this.runT = 0
+    this.buffOver = 0
+    this.buffHaste = 0
+    this.vignette = 0
+    this.spawnCursor = 0
+    this.player.reset(x, z, yaw)
+    this.spawnX = x
+    this.spawnZ = z
+    this.horde.clear()
+    this.bolts.clear()
+    this.pickups.clear()
+    this.arsenal.reset()
+    this.director.phase = 'combat'
+    this.director.wave = 0
+    this.mode = 'playing'
+    this.ui.setMode('playing')
+    this.ui.hideModal()
+    this.ui.showDrill(false)
+    this.ui.setVignette(0)
+    this.audio.setEnergy(true)
+    this.requestLock()
+  }
+
+  private tracer(weapon: 'rivet' | 'cinder' | 'lance') {
+    const def = WEAPONS[weapon]
+    this.player.kick(def.recoil, def.visual, def.shake, def.fov)
+    this.view.pulse()
+    this.audio.shot(weapon)
+    this.muzzle(_muzzle)
+    aimDirection(this.player.yaw, this.player.pitch, _forward)
+    const color = weapon === 'cinder' ? HEX.ember : weapon === 'lance' ? HEX.chartreuse : HEX.bone
+    this.streaks.spawn(
+      _muzzle.x,
+      _muzzle.y,
+      _muzzle.z,
+      _muzzle.x + _forward.x * 16,
+      _muzzle.y + _forward.y * 16,
+      _muzzle.z + _forward.z * 16,
+      color,
+    )
+  }
+
+  private netHost(): NetHost {
+    return {
+      scene: this.scene,
+      player: this.player,
+      arsenal: this.arsenal,
+      horde: this.horde,
+      pickups: this.pickups,
+      input: this.input,
+      settings: this.settings,
+      ui: this.ui,
+      audio: this.audio,
+      particles: this.particles,
+      streaks: this.streaks,
+      touch: this.touch,
+      canvas: this.canvas,
+      mode: () => this.mode,
+      map: () => this.mapId,
+      pullScript: (dt) => this.pullScript(dt),
+      enterMatch: (map, x, z, yaw) => this.enterOnline(map, x, z, yaw),
+      leaveMatch: () => this.quit(),
+      setScore: (score) => {
+        this.score = score
+      },
+      setWave: (wave) => {
+        this.director.wave = wave
+        this.director.phase = 'combat'
+      },
+      setMoving: (moving) => {
+        this.moving = moving
+      },
+      tracer: (weapon) => this.tracer(weapon),
+      time: () => this.time,
+    }
   }
 
   private command(partial: Command) {

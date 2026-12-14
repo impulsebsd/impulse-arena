@@ -5,3 +5,6 @@ playwright-report
 test-results
 *.log
 .vite
+server/node_modules
+server/.wrangler
+server/.tmp
