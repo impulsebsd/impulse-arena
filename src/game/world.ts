@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { AABB, MapId, PickupKind } from './types'
 import { HEX, yawTo } from './util'
-import { brickMaterial, darkMetalMaterial, floorMaterial, grateMaterial, metalMaterial, skyMaterial } from './textures'
+import { brickMaterial, darkMetalMaterial, floorMaterial, grateMaterial, metalMaterial } from './textures'
 
 export interface SpawnPoint {
   x: number
@@ -406,10 +406,6 @@ function furnish(group: THREE.Group, halfX: number, halfZ: number, height: numbe
   coals.scale.y = 0.45
   coals.position.set(-halfX + 0.7, 0.28, halfZ * 0.3)
   group.add(bowl, coals)
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 20), skyMaterial())
-  sky.frustumCulled = false
-  sky.renderOrder = -1
-  group.add(sky)
 }
 
 function pad(group: THREE.Group, material: THREE.Material, x: number, z: number) {

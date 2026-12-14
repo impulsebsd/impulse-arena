@@ -698,6 +698,13 @@ html.touch #lockhint { display: none; }
     bottom: auto;
     transform: translateY(-50%);
   }
+  html.touch #buffs {
+    top: auto;
+    right: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: calc(16px + env(safe-area-inset-left));
+    text-align: left;
+  }
   html.touch #toast { bottom: 18px; }
   html.touch #drill { bottom: 12px; max-width: 240px; }
 }

@@ -39,6 +39,8 @@ export class Viewmodel {
   private readonly models = new Map<WeaponId, THREE.Group>()
   private readonly muzzles = new Map<WeaponId, THREE.Object3D>()
   private readonly vents: THREE.MeshStandardMaterial[] = []
+  private readonly lanceGlow: THREE.MeshBasicMaterial[] = []
+  private readonly lanceColor = new THREE.Color(0x9db84a)
   private current: WeaponId = 'rivet'
   private kick = 0
   private flash = 0
@@ -150,6 +152,8 @@ export class Viewmodel {
     this.rig.rotation.z = Math.sin(cycle * 0.5) * 0.02 * bob - dip * 0.18
     const pulse = 0.42 + Math.sin(time * 7) * 0.08
     for (const vent of this.vents) vent.emissiveIntensity = pulse
+    const lance = 0.86 + Math.sin(time * 5) * 0.08
+    for (const coil of this.lanceGlow) coil.color.copy(this.lanceColor).multiplyScalar(lance)
   }
 
   private track(model: THREE.Group, id: WeaponId, x: number, y: number, z: number) {
@@ -213,7 +217,9 @@ export class Viewmodel {
     const bone = metal(HEX.bone, 0.3, 0.45)
     const dark = metal(0x3a332e, 0.5, 0.5)
     const body = mesh(new RoundedBoxGeometry(0.07, 0.07, 0.22, 2, 0.012), dark, 0, 0, 0.02)
-    const spine = barrel(0.012, 0.42, glow(HEX.chartreuse, 0.45), 0, 0.02, -0.22)
+    const coilMat = new THREE.MeshBasicMaterial({ color: 0x9db84a })
+    this.lanceGlow.push(coilMat)
+    const spine = barrel(0.012, 0.42, coilMat, 0, 0.02, -0.22)
     const left = barrel(0.012, 0.46, bone, -0.045, 0.02, -0.24)
     const right = barrel(0.012, 0.46, bone, 0.045, 0.02, -0.24)
     left.rotateOnAxis(_up, 0.06)
@@ -223,7 +229,7 @@ export class Viewmodel {
     group.add(body, spine, left, right, grip)
     const coil = new THREE.TorusGeometry(0.03, 0.006, 6, 12)
     for (const z of [-0.08, -0.16, -0.24]) {
-      const ring = this.vent(coil, 0xb6d24a, 0, 0.02, z)
+      const ring = mesh(coil, coilMat, 0, 0.02, z)
       ring.rotation.y = Math.PI / 2
       group.add(ring)
     }

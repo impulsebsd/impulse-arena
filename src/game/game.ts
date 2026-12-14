@@ -21,12 +21,13 @@ import { Pickups } from './pickups'
 import { Particles, Streaks } from './particles'
 import { Director } from './director'
 import { Ui, type DrillSteps } from './ui'
+import { skyMaterial } from './textures'
 import { buildWorld, tickForges, type World } from './world'
 
 const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boolean; ssao: boolean; fxaa: boolean; bloomScale: number; strength: number }> = {
   low: { dpr: 1, shadow: 0, bloom: false, ssao: false, fxaa: false, bloomScale: 0.3, strength: 0 },
-  medium: { dpr: 1.15, shadow: 512, bloom: true, ssao: false, fxaa: false, bloomScale: 0.4, strength: 0.1 },
-  high: { dpr: 1.5, shadow: 1024, bloom: true, ssao: true, fxaa: true, bloomScale: 0.45, strength: 0.12 },
+  medium: { dpr: 1.15, shadow: 512, bloom: true, ssao: false, fxaa: false, bloomScale: 0.35, strength: 0.05 },
+  high: { dpr: 1.5, shadow: 1024, bloom: true, ssao: true, fxaa: true, bloomScale: 0.4, strength: 0.06 },
 }
 
 const _forward = new THREE.Vector3()
@@ -39,7 +40,7 @@ const _eye = new THREE.Vector3()
 export class Game {
   private renderer!: THREE.WebGLRenderer
   private readonly scene = new THREE.Scene()
-  private readonly camera = new THREE.PerspectiveCamera(74, 1, 0.08, 140)
+  private readonly camera = new THREE.PerspectiveCamera(74, 1, 0.08, 240)
   private composer: EffectComposer | null = null
   private bloom: UnrealBloomPass | null = null
   private fxaa: ShaderPass | null = null
@@ -168,6 +169,7 @@ export class Game {
     this.scene.add(this.camera)
     this.view.mount(this.camera)
     this.loadMap(this.settings.map)
+    this.mountSky()
     this.applyQuality()
     this.resize()
     window.addEventListener('resize', () => this.resize())
@@ -930,6 +932,13 @@ export class Game {
     }
   }
 
+  private mountSky() {
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(80, 32, 24), skyMaterial())
+    sky.frustumCulled = false
+    sky.renderOrder = -1
+    this.camera.add(sky)
+  }
+
   private loadMap(id: MapId) {
     if (this.world) this.scene.remove(this.world.group)
     this.mapId = id
@@ -956,17 +965,16 @@ export class Game {
     const heavy = profile.bloom || profile.ssao || profile.fxaa
     if (heavy) {
       this.composer = new EffectComposer(this.renderer)
+      this.composer.addPass(new RenderPass(this.scene, this.camera))
       if (profile.ssao) {
         const ssao = new SSAOPass(this.scene, this.camera, 512, 512, 16)
         ssao.kernelRadius = 4
         ssao.minDistance = 0.004
         ssao.maxDistance = 0.035
         this.composer.addPass(ssao)
-      } else {
-        this.composer.addPass(new RenderPass(this.scene, this.camera))
       }
       if (profile.bloom) {
-        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), profile.strength, 0.22, 0.98)
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), profile.strength, 0.16, 0.995)
         this.composer.addPass(this.bloom)
       }
       if (profile.fxaa) {
