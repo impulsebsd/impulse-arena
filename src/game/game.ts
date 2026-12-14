@@ -32,6 +32,7 @@ const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boo
 }
 
 const _forward = new THREE.Vector3()
+const _blip = new THREE.Vector3()
 const _right = new THREE.Vector3()
 const _up = new THREE.Vector3()
 const _dir = new THREE.Vector3()
@@ -84,6 +85,7 @@ export class Game {
   private dying = false
   private deathT = 0
   private hold = false
+  private overview = false
   private portrait = false
   private buffOver = 0
   private buffHaste = 0
@@ -235,14 +237,14 @@ export class Game {
       this.input.beginFrame(dt)
       this.consumePause()
       if (this.mode === 'title') {
-        this.orbit += dt * (this.reduce ? 0.05 : 0.18)
-        const flue = this.mapId === 'flue'
-        const radius = flue ? 6 : 11
+        this.orbit += dt * (this.reduce ? 0.05 : 0.12)
+        const radius = this.world?.orbit ?? 18
         const x = Math.sin(this.orbit) * radius
         const z = Math.cos(this.orbit) * radius * 0.72
-        const y = (flue ? 2.5 : 7.4) + Math.sin(this.orbit * 0.6) * 0.3
+        const y = (this.world?.orbitHeight ?? 12) + Math.sin(this.orbit * 0.6) * 0.4
         this.camera.position.set(x, y, z)
-        this.camera.lookAt(Math.sin(this.orbit + 0.7) * 2, 1.1, Math.cos(this.orbit + 0.7) * 2)
+        this.camera.lookAt(Math.sin(this.orbit + 0.7) * 4, 1.2, Math.cos(this.orbit + 0.7) * 3)
+        this.aimSun()
         this.view.hide()
         this.particles.update(dt)
       } else if (this.mode === 'playing' && !this.hold) {
@@ -299,6 +301,7 @@ export class Game {
       this.input.dash,
       this.world.boxes,
       this.buffHaste > 0,
+      this.world.pits,
     )
     this.moving = clamp(Math.hypot(this.player.vx, this.player.vz) / 7.6, 0, 1)
     if (flags.jumped) this.audio.jump()
@@ -344,6 +347,7 @@ export class Game {
       pvx: this.player.vx,
       pvz: this.player.vz,
       boxes: this.world.boxes,
+      pits: this.world.pits,
       alive: this.horde.aliveCombat(),
       hurt: (amount, x, z) => this.hurtPlayer(amount, x, z),
       shot: (x, y, z, dx, dy, dz, speed, damage) => {
@@ -626,7 +630,7 @@ export class Game {
       const spot = spots[(this.spawnCursor + i) % spots.length]
       const dx = spot.x - this.player.x
       const dz = spot.z - this.player.z
-      if (dx * dx + dz * dz < 20) continue
+      if (dx * dx + dz * dz < 81) continue
       if (circleBlocked(spot.x, spot.z, 0.8, this.world.boxes)) continue
       this.spawnCursor = (this.spawnCursor + i + 1) % spots.length
       return Boolean(this.horde.spawn(kind, spot.x, spot.z, Math.max(1, this.director.wave)))
@@ -709,11 +713,43 @@ export class Game {
     this.camera.rotation.y = this.player.yaw + Math.sin(this.time * 40) * shake * 0.016
     this.camera.rotation.x = this.player.pitch - this.player.visualRecoil + Math.sin(this.time * 52) * shake * 0.012
     this.camera.rotation.z = 0
+    if (this.overview) {
+      this.camera.position.set(0, 78, 8)
+      this.camera.lookAt(0, 0, 0)
+      this.camera.fov = 50
+      this.camera.updateProjectionMatrix()
+      this.aimSun()
+      return
+    }
+    if (this.vista) {
+      this.camera.position.set(34, 22, 26)
+      this.camera.lookAt(-1, 1.4, -2)
+      this.camera.fov = 38
+      this.camera.updateProjectionMatrix()
+      this.aimSun()
+      return
+    }
+    this.aimSun()
     const fov = this.baseFov + this.player.fovKick
     if (Math.abs(this.camera.fov - fov) > 0.04) {
       this.camera.fov = fov
       this.camera.updateProjectionMatrix()
     }
+  }
+
+  private aimSun() {
+    const cam = this.sun.shadow.camera
+    cam.left = -20
+    cam.right = 20
+    cam.top = 20
+    cam.bottom = -20
+    cam.far = 52
+    cam.updateProjectionMatrix()
+    const x = this.overview ? 0 : this.player.x
+    const z = this.overview ? 0 : this.player.z
+    this.sun.position.set(x + 14, 28, z + 8)
+    this.sun.target.position.set(x, 0, z)
+    this.sun.target.updateMatrixWorld()
   }
 
   private syncHud() {
@@ -742,6 +778,31 @@ export class Game {
       touch: this.touch,
     })
     this.ui.bossBar(Boolean(boss), boss?.hp ?? 0, boss?.maxHp ?? 1)
+    const width = this.canvas.clientWidth || window.innerWidth
+    const height = this.canvas.clientHeight || window.innerHeight
+    const enemies = this.horde.active().map((enemy) => ({ x: enemy.x, z: enemy.z }))
+    const pings: { x: number; y: number }[] = []
+    for (const enemy of this.horde.active()) {
+      _blip.set(enemy.x, enemy.centerY, enemy.z).project(this.camera)
+      let nx = _blip.x
+      let ny = _blip.y
+      const behind = _blip.z > 1
+      if (behind) {
+        nx = -nx
+        ny = -ny
+      }
+      const ax = Math.abs(nx)
+      const ay = Math.abs(ny)
+      if (!behind && ax < 0.86 && ay < 0.82) continue
+      const scale = 0.9 / Math.max(ax, ay, 0.001)
+      nx *= scale
+      ny *= scale
+      pings.push({
+        x: (nx * 0.5 + 0.5) * width,
+        y: (1 - (ny * 0.5 + 0.5)) * height,
+      })
+    }
+    this.ui.setRadar(this.player.x, this.player.z, this.player.yaw, enemies, this.world.inner, pings)
   }
 
   private play(forceDrill: boolean) {
@@ -961,7 +1022,10 @@ export class Game {
     this.mapId = id
     this.world = buildWorld(id)
     this.scene.add(this.world.group)
-    this.scene.fog = new THREE.FogExp2(0x6a3428, Math.max(0.022, this.world.fog))
+    const density = this.touch ? Math.max(0.024, this.world.fog) : Math.max(0.016, this.world.fog)
+    this.scene.fog = new THREE.FogExp2(0x6a3428, density)
+    this.camera.far = this.touch ? 86 : 160
+    this.camera.updateProjectionMatrix()
     this.scene.background = null
     this.particles.setBounds(this.world.inner)
   }
@@ -1042,14 +1106,47 @@ export class Game {
     this.applyQuality()
   }
 
-  private pose(kind: 'wave' | 'boss' | 'skitter' | 'skitter-side' | 'skitter-attack' | 'caster' | 'bulwark' | 'warden') {
+  private vista = false
+
+  private pose(kind: 'wave' | 'far' | 'overhead' | 'angled' | 'deck' | 'trench' | 'zone' | 'boss' | 'skitter' | 'skitter-side' | 'skitter-attack' | 'caster' | 'bulwark' | 'warden') {
     return this.modelsPromise.then(() => this.poseNow(kind))
   }
 
-  private poseNow(kind: 'wave' | 'boss' | 'skitter' | 'skitter-side' | 'skitter-attack' | 'caster' | 'bulwark' | 'warden') {
+  private poseNow(kind: 'wave' | 'far' | 'overhead' | 'angled' | 'deck' | 'trench' | 'zone' | 'boss' | 'skitter' | 'skitter-side' | 'skitter-attack' | 'caster' | 'bulwark' | 'warden') {
     this.startRun(false)
     this.hold = true
-    this.portrait = kind !== 'wave' && kind !== 'boss'
+    this.overview = kind === 'overhead'
+    this.vista = kind === 'angled'
+    this.portrait = kind !== 'wave' && kind !== 'boss' && kind !== 'far' && kind !== 'deck' && kind !== 'trench' && kind !== 'zone' && kind !== 'angled'
+    if (kind === 'far') {
+      this.player.x = 16
+      this.player.z = -18
+      this.player.yaw = yawTo(16, -18, 0, 4)
+    }
+    if (kind === 'overhead' || kind === 'angled') {
+      this.player.x = 0
+      this.player.z = 6
+      this.player.yaw = yawTo(0, 6, 0, 0)
+    }
+    if (kind === 'deck') {
+      this.player.x = 0
+      this.player.y = 3.55
+      this.player.z = -4
+      this.player.yaw = yawTo(0, -4, 0, -18)
+      this.player.pitch = -0.14
+    }
+    if (kind === 'trench') {
+      this.player.x = 0
+      this.player.y = -1.7
+      this.player.z = 12
+      this.player.yaw = yawTo(0, 12, 0, 4)
+      this.player.pitch = 0.05
+    }
+    if (kind === 'zone') {
+      this.player.x = 6
+      this.player.z = 0
+      this.player.yaw = yawTo(6, 0, 18, 8)
+    }
     this.horde.clear()
     const forward = forwardOf(this.player.yaw)
     const rx = Math.cos(this.player.yaw)
@@ -1084,12 +1181,45 @@ export class Game {
       this.player.hp = 61
       this.arsenal.switchTo(2)
       this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
-    } else if (kind === 'wave') {
+    } else if (kind === 'wave' || kind === 'far' || kind === 'overhead' || kind === 'angled' || kind === 'deck' || kind === 'trench' || kind === 'zone') {
       this.director.wave = 3
       this.director.phase = 'combat'
-      place('skitter', 6.1, -1.8)
-      place('caster', 8.6, 0.15)
-      place('bulwark', 6.5, 2.15)
+      if (kind === 'deck' || kind === 'zone' || kind === 'trench') {
+        const spots: [Enemy['kind'], number, number][] = kind === 'deck'
+          ? [['skitter', -8, -8], ['bulwark', 7, -9], ['caster', 4, -14]]
+          : kind === 'trench'
+            ? [['skitter', -6, 8], ['bulwark', 5, 6], ['caster', 0, 4]]
+            : [['skitter', 14, 4], ['bulwark', 16, 12], ['caster', 12, 10]]
+        for (const [enemyKind, x, z] of spots) {
+          const enemy = this.horde.spawn(enemyKind, x, z, 3)
+          if (!enemy) continue
+          enemy.spawnT = 0
+          enemy.group.visible = true
+          enemy.state = 'chase'
+          enemy.yaw = yawTo(x, z, this.player.x, this.player.z)
+        }
+      } else if (kind === 'overhead') {
+        const spots: [Enemy['kind'], number, number][] = [
+          ['skitter', -14, -6],
+          ['skitter', 12, 8],
+          ['caster', -6, 16],
+          ['bulwark', 8, -14],
+          ['skitter', 18, -4],
+          ['caster', -18, 10],
+        ]
+        for (const [enemyKind, x, z] of spots) {
+          const enemy = this.horde.spawn(enemyKind, x, z, 3)
+          if (!enemy) continue
+          enemy.spawnT = 0
+          enemy.group.visible = true
+          enemy.state = 'chase'
+          enemy.yaw = yawTo(x, z, 0, 0)
+        }
+      } else {
+        place('skitter', 6.1, -1.8)
+        place('caster', 8.6, 0.15)
+        place('bulwark', 6.5, 2.15)
+      }
       this.score = 2480
       this.combo = 4
       this.player.hp = 74
