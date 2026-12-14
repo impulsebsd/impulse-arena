@@ -54,6 +54,7 @@ export interface Snapshot {
   x: number
   z: number
   yaw: number
+  ready: boolean
 }
 
 export interface Command {

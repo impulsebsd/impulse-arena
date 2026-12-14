@@ -22,6 +22,7 @@ import { Particles, Streaks } from './particles'
 import { Director } from './director'
 import { Ui, type DrillSteps } from './ui'
 import { skyMaterial } from './textures'
+import { preloadFigures } from './figures'
 import { buildWorld, tickForges, type World } from './world'
 
 const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boolean; ssao: boolean; fxaa: boolean; bloomScale: number; strength: number }> = {
@@ -57,6 +58,8 @@ export class Game {
   private readonly ui: Ui
   private readonly player = new Player()
   private readonly horde!: Horde
+  private modelsPromise: Promise<void> = Promise.resolve()
+  private ready = false
   private readonly bolts!: Bolts
   private readonly arsenal = new Arsenal()
   private readonly pickups!: Pickups
@@ -81,6 +84,7 @@ export class Game {
   private dying = false
   private deathT = 0
   private hold = false
+  private portrait = false
   private buffOver = 0
   private buffHaste = 0
   private drill: DrillSteps = { move: false, look: false, fire: false, dash: false, jump: false }
@@ -160,6 +164,11 @@ export class Game {
     this.scene.add(fill)
 
     this.horde = new Horde(this.scene)
+    this.modelsPromise = preloadFigures().then(() => {
+      this.horde.mount(this.quality === 'low')
+      this.horde.setDetail(this.quality !== 'low')
+      this.ready = true
+    })
     this.bolts = new Bolts(this.scene)
     this.pickups = new Pickups(this.scene)
     this.particles = new Particles(420)
@@ -246,8 +255,12 @@ export class Game {
         this.measure(dt)
       } else if (this.mode === 'playing') {
         this.applyPlayCamera()
-        this.view.show(this.arsenal.id)
-        this.view.update(dt, this.time, 0, true)
+        if (this.portrait) this.view.hide()
+        else {
+          this.view.show(this.arsenal.id)
+          this.view.update(dt, this.time, 0, true)
+        }
+        this.horde.present(dt, this.time, this.player.x, this.player.y, this.player.z)
         this.syncHud()
       } else {
         this.applyPlayCamera()
@@ -733,6 +746,10 @@ export class Game {
 
   private play(forceDrill: boolean) {
     this.audio.unlock()
+    void this.modelsPromise.then(() => this.beginPlay(forceDrill))
+  }
+
+  private beginPlay(forceDrill: boolean) {
     this.audio.ui()
     this.closeSettings()
     this.startRun(forceDrill || !this.settings.tutorialDone)
@@ -950,6 +967,7 @@ export class Game {
   }
 
   private applyQuality() {
+    this.horde?.setDetail(this.quality !== 'low')
     const profile = PROFILE[this.quality]
     this.renderer.shadowMap.enabled = profile.shadow > 0
     this.sun.castShadow = profile.shadow > 0
@@ -1024,9 +1042,14 @@ export class Game {
     this.applyQuality()
   }
 
-  private pose(kind: 'wave' | 'boss') {
+  private pose(kind: 'wave' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
+    return this.modelsPromise.then(() => this.poseNow(kind))
+  }
+
+  private poseNow(kind: 'wave' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
     this.startRun(false)
     this.hold = true
+    this.portrait = kind !== 'wave' && kind !== 'boss'
     this.horde.clear()
     const forward = forwardOf(this.player.yaw)
     const rx = Math.cos(this.player.yaw)
@@ -1039,6 +1062,13 @@ export class Game {
       enemy.spawnT = 0
       enemy.group.scale.setScalar(1)
       enemy.group.visible = true
+      if (enemy.rig) {
+        enemy.rig.visual.visible = true
+        enemy.rig.visual.position.set(0, 0, 0)
+        enemy.rig.visual.rotation.set(0, 0, 0)
+        enemy.rig.shards.visible = false
+        enemy.rig.molten.visible = false
+      }
       enemy.yaw = yawTo(x, z, this.player.x, this.player.z)
       enemy.group.rotation.y = enemy.yaw
       enemy.poseAttack()
@@ -1053,7 +1083,8 @@ export class Game {
       this.combo = 6
       this.player.hp = 61
       this.arsenal.switchTo(2)
-    } else {
+      this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
+    } else if (kind === 'wave') {
       this.director.wave = 3
       this.director.phase = 'combat'
       place('skitter', 6.1, -1.8)
@@ -1065,9 +1096,26 @@ export class Game {
       this.buffOver = 6.5
       this.arsenal.switchTo(1)
       this.arsenal.mag[1] = 4
+      this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
+    } else {
+      const id = kind === 'warden' ? 'boss' : kind
+      const ahead = kind === 'skitter' ? 3.8 : kind === 'caster' ? 7.2 : kind === 'bulwark' ? 7.4 : 13
+      const lookY = kind === 'skitter' ? 0.42 : kind === 'caster' ? 1.35 : kind === 'bulwark' ? 1.3 : 2.1
+      const enemy = place(id, ahead, 0)
+      if (enemy) {
+        enemy.state = 'chase'
+        enemy.ring.visible = false
+        enemy.timer = 40
+        if (kind === 'warden') enemy.hp = Math.round(enemy.maxHp * 0.42)
+        this.lookAtPoint(enemy.x, lookY, enemy.z)
+      }
+      this.director.wave = 3
+      this.director.phase = 'combat'
+      this.score = 1200
+      this.combo = 2
+      this.player.hp = 80
     }
     this.bestCombo = this.combo
-    this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
     this.ui.showDrill(false)
     this.ui.banner('', '', 0)
     this.syncHud()
@@ -1117,6 +1165,7 @@ export class Game {
       x: this.player.x,
       z: this.player.z,
       yaw: this.player.yaw,
+      ready: this.ready,
     }
   }
 }

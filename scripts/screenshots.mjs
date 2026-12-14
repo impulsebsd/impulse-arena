@@ -21,7 +21,7 @@ async function shoot(name, contextOptions, run) {
   })
   await page.addInitScript(() => localStorage.clear())
   await page.goto(base, { waitUntil: 'networkidle' })
-  await page.waitForFunction(() => (window.__ARENA__?.snapshot().frame ?? 0) > 8)
+  await page.waitForFunction(() => (window.__ARENA__?.snapshot().ready ?? false) && (window.__ARENA__?.snapshot().frame ?? 0) > 8)
   await run(page)
   await page.screenshot({ path: `${out}/${name}.png` })
   console.log(name, errors.length ? errors : 'ok')
@@ -39,8 +39,15 @@ await shoot('gameplay', {}, async (page) => {
 
 await shoot('boss', {}, async (page) => {
   await page.evaluate(() => window.__ARENA__.pose('boss'))
-  await page.waitForTimeout(250)
+  await page.waitForTimeout(400)
 })
+
+for (const name of ['skitter', 'caster', 'bulwark', 'warden']) {
+  await shoot(name, {}, async (page) => {
+    await page.evaluate((kind) => window.__ARENA__.pose(kind), name)
+    await page.waitForTimeout(400)
+  })
+}
 
 await shoot(
   'phone-landscape',
