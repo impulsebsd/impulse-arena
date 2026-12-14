@@ -35,7 +35,7 @@ interface ClipNames {
 }
 
 const CLIPS: Record<Exclude<EnemyKind, 'dummy'>, ClipNames> = {
-  skitter: { idle: 'Idle', move: 'Walk', run: 'Walk', attack: 'Attack', hit: null, death: 'Death' },
+  skitter: { idle: 'Idle', move: 'Walk', run: 'Walk', attack: 'Attack', hit: 'Hit', death: 'Death' },
   caster: { idle: 'Idle', move: 'Walking_A', run: 'Running_A', attack: 'Spellcast_Shoot', hit: 'Hit_A', death: 'Death_A' },
   bulwark: { idle: 'Idle', move: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', hit: 'Hit_A', death: 'Death_A' },
   boss: { idle: 'Flying_Idle', move: 'Fast_Flying', run: 'Fast_Flying', attack: 'Headbutt', hit: 'HitReact', death: 'Death' },
@@ -189,21 +189,34 @@ function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted
     const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     const next = source.map((material) => {
       const standard = (material as THREE.MeshStandardMaterial).clone()
-      const keepSpider = kind === 'skitter'
-      if (!keepSpider) {
+      const authored = kind === 'skitter'
+      if (!authored) {
         standard.map = null
         standard.aoMap = null
         standard.normalMap = null
         standard.color.setHex(kilnColor(kind, mesh.name))
+      } else if (eye) {
+        standard.color.setHex(HEX.chartreuse)
+        standard.emissive.setHex(HEX.chartreuse)
+        standard.emissiveIntensity = 1.4
+        standard.emissiveMap = null
       } else {
-        standard.color.setHex(0x2a1814)
+        standard.color.setHex(0xffffff)
+        if (standard.roughnessMap) standard.roughness = 1
+        if (standard.metalnessMap) standard.metalness = 1
+        if (standard.emissiveMap) {
+          standard.emissive.setHex(0xffffff)
+          standard.emissiveIntensity = 1
+        }
       }
-      standard.roughness = eye ? 0.28 : 0.86
-      standard.metalness = /shield|helmet/.test(mesh.name.toLowerCase()) ? 0.55 : 0.18
-      if (eye) {
+      if (!authored) {
+        standard.roughness = eye ? 0.28 : 0.86
+        standard.metalness = /shield|helmet/.test(mesh.name.toLowerCase()) ? 0.55 : 0.18
+      }
+      if (!authored && eye) {
         standard.emissive.setHex(kilnColor(kind, mesh.name))
         standard.emissiveIntensity = 0.42
-      } else if (/shield/i.test(mesh.name)) {
+      } else if (!authored && /shield/i.test(mesh.name)) {
         standard.emissive.setHex(HEX.carmine)
         standard.emissiveIntensity = 0.05
         standard.userData.shield = true
@@ -212,7 +225,7 @@ function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted
       standard.userData.baseI = standard.emissiveIntensity
       standard.userData.paintable = true
       standard.userData.normal = standard.normalMap
-      if (!simple && !eye) kilnShade(standard, !/shield/i.test(mesh.name))
+      if (!simple && !eye) kilnShade(standard, !authored && !/shield/i.test(mesh.name))
       painted.push(standard)
       shells.push(standard)
       return standard
