@@ -225,7 +225,7 @@ function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted
       standard.userData.baseI = standard.emissiveIntensity
       standard.userData.paintable = true
       standard.userData.normal = standard.normalMap
-      if (!simple && !eye) kilnShade(standard, !authored && !/shield/i.test(mesh.name))
+      if (!simple && !eye && !authored) kilnShade(standard, !/shield/i.test(mesh.name))
       painted.push(standard)
       shells.push(standard)
       return standard
