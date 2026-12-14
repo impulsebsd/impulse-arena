@@ -54,6 +54,9 @@ export class Enemy {
   beamMat: THREE.MeshBasicMaterial | null = null
   glow: GlowMat | null = null
   eye = new THREE.Vector3()
+  deathT = 0
+  limbs: THREE.Object3D[] = []
+  hover = 0
   readonly bar: THREE.Group
   private readonly barFill: THREE.Mesh
 
@@ -65,7 +68,7 @@ export class Enemy {
       side: THREE.DoubleSide,
       depthWrite: false,
     })
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), this.ringMat)
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.955, 1, 48), this.ringMat)
     this.ring.rotation.x = -Math.PI / 2
     this.ring.position.y = 0.05
     this.ring.visible = false
@@ -105,7 +108,7 @@ export class Enemy {
     this.state = 'windup'
     this.timer = 8
     this.ring.visible = true
-    this.ringMat.opacity = 0.55
+    this.ringMat.opacity = 0.32
     if (this.kind === 'skitter') {
       this.ringMat.color.setHex(HEX.chartreuse)
       this.ring.scale.setScalar(1.25)
@@ -125,13 +128,24 @@ export class Enemy {
     this.syncBar()
   }
 
+  shatter() {
+    if (this.state === 'dead') return
+    this.state = 'dead'
+    this.deathT = 0.36
+    this.vx = 0
+    this.vz = 0
+    this.ring.visible = false
+    this.bar.visible = false
+    if (this.beam) this.beam.visible = false
+  }
+
   syncBar() {
     if (!this.active || this.kind === 'dummy' || this.kind === 'boss' || this.hp >= this.maxHp - 0.5) {
       this.bar.visible = false
       return
     }
     this.bar.visible = true
-    this.bar.position.y = this.height + 0.28
+    this.bar.position.y = this.height + 0.35
     const ratio = Math.max(0.05, this.hp / this.maxHp)
     this.barFill.scale.x = ratio
     this.barFill.position.x = (ratio - 1) * 0.5
@@ -197,6 +211,8 @@ export class Horde {
     enemy.spawnT = 0.48
     enemy.timer = kind === 'boss' ? 1.4 : 0
     enemy.cooldown = 0.4
+    enemy.deathT = 0
+    enemy.hover = 0
     enemy.hitFlash = 0
     enemy.contact = 0
     enemy.didHit = false
@@ -237,7 +253,7 @@ export class Horde {
   aliveCombat(): number {
     let count = 0
     for (const enemy of this.pool) {
-      if (enemy.active && enemy.kind !== 'dummy') count += 1
+      if (enemy.active && enemy.kind !== 'dummy' && enemy.state !== 'dead') count += 1
     }
     return count
   }
@@ -264,7 +280,7 @@ export class Horde {
   raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number) {
     let best: { enemy: Enemy; t: number; weak: boolean; blocked: boolean } | null = null
     for (const enemy of this.pool) {
-      if (!enemy.active || enemy.spawnT > 0) continue
+      if (!enemy.active || enemy.spawnT > 0 || enemy.state === 'dead') continue
       const body = raySphere(ox, oy, oz, dx, dy, dz, enemy.x, enemy.centerY, enemy.z, enemy.radius)
       if (body > maxT) continue
       let weak = false
@@ -293,7 +309,7 @@ export class Horde {
       const resolved = resolveCircle(enemy.x, enemy.z, enemy.radius * 0.85, brain.boxes)
       enemy.x = resolved.x
       enemy.z = resolved.z
-      enemy.group.position.set(enemy.x, 0, enemy.z)
+      enemy.group.position.set(enemy.x, enemy.hover, enemy.z)
       enemy.group.rotation.y = enemy.yaw
       this.finishVisual(enemy, brain)
     }
@@ -301,12 +317,20 @@ export class Horde {
 
   private step(enemy: Enemy, brain: Brain) {
     const { dt } = brain
+    if (enemy.state === 'dead') {
+      enemy.deathT -= dt
+      const k = Math.max(0.04, enemy.deathT / 0.36)
+      enemy.group.scale.setScalar(k)
+      enemy.hover *= 0.9
+      if (enemy.deathT <= 0) this.retire(enemy)
+      return
+    }
     if (enemy.spawnT > 0) {
       enemy.spawnT -= dt
       const k = 1 - Math.max(0, enemy.spawnT) / 0.48
       enemy.group.scale.setScalar(0.2 + 0.8 * k)
       enemy.ring.scale.setScalar(0.4 + k * 1.5)
-      enemy.ringMat.opacity = Math.max(0, enemy.spawnT) * 1.4
+      enemy.ringMat.opacity = Math.max(0, enemy.spawnT) * 0.55
       if (enemy.spawnT <= 0) {
         enemy.group.scale.setScalar(1)
         enemy.ring.visible = false
@@ -628,6 +652,21 @@ export class Horde {
     const dz = brain.pz - enemy.z
     enemy.bar.rotation.y = Math.atan2(dx, dz) - enemy.yaw
     enemy.syncBar()
+    const stride = enemy.state === 'lunge' ? 14 : enemy.state === 'chase' ? 7 : 2
+    enemy.limbs.forEach((limb, index) => {
+      const swing = Math.sin(brain.time * stride + index) * (enemy.kind === 'bulwark' ? 0.25 : 0.45)
+      limb.rotation.x = limb.userData.baseX + swing * (index % 2 === 0 ? 1 : -1)
+    })
+    if (enemy.kind === 'caster') enemy.hover = Math.sin(brain.time * 2.1 + enemy.x) * 0.07
+    else if (enemy.kind === 'boss') enemy.hover = Math.sin(brain.time * 1.3) * 0.05
+    else enemy.hover = 0
+    enemy.group.children.forEach((child) => {
+      if (child.userData.spin) child.rotation.y = brain.time * 0.7
+    })
+    if (enemy.kind === 'boss' && enemy.limbs[0]) {
+      enemy.limbs[0].rotation.z = Math.sin(brain.time * 0.8) * 0.15
+      if (enemy.limbs[1]) enemy.limbs[1].rotation.z = -Math.sin(brain.time * 0.8) * 0.15
+    }
   }
 }
 
@@ -675,7 +714,7 @@ function separate(a: Enemy, b: Enemy) {
 function showRing(enemy: Enemy, color: number, radius: number, opacity: number) {
   enemy.ring.visible = true
   enemy.ringMat.color.setHex(color)
-  enemy.ringMat.opacity = opacity
+  enemy.ringMat.opacity = Math.min(0.38, opacity * 0.42)
   enemy.ring.scale.setScalar(radius)
 }
 
@@ -711,120 +750,174 @@ function std(color: number, emissive = 0x000000, intensity = 0): GlowMat {
   return material
 }
 
+function limb(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, baseX = 0) {
+  const pivot = new THREE.Group()
+  pivot.position.set(x, y, z)
+  pivot.userData.baseX = baseX
+  pivot.rotation.x = baseX
+  const piece = new THREE.Mesh(geo, mat)
+  piece.castShadow = true
+  const height = (geo as THREE.CylinderGeometry).parameters?.height ?? 0.32
+  piece.position.y = -height / 2
+  pivot.add(piece)
+  parent.add(pivot)
+  return pivot
+}
+
 function dressSkitter(enemy: Enemy) {
   enemy.radius = 0.72
   enemy.height = 0.7
   enemy.centerY = 0.36
-  const body = std(HEX.iron, HEX.chartreuse, 0.18)
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.32, 0.74), body)
-  mesh.position.y = 0.28
-  mesh.castShadow = true
-  const clawL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.22), std(HEX.slag))
-  clawL.position.set(-0.72, 0.2, -0.12)
-  const clawR = clawL.clone()
-  clawR.position.x = 0.72
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.28), std(HEX.iron))
-  nose.position.set(0, 0.24, -0.42)
-  enemy.glow = std(HEX.chartreuse, HEX.chartreuse, 0.7)
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.08), enemy.glow)
-  eyeL.position.set(-0.16, 0.42, -0.32)
+  const shell = std(0x5c4a40, HEX.chartreuse, 0.08)
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), shell)
+  body.scale.set(1.35, 0.55, 1)
+  body.position.y = 0.32
+  body.castShadow = true
+  const carapace = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), std(0x3e322c, 0x000000, 0))
+  carapace.scale.set(1.15, 0.4, 0.85)
+  carapace.position.set(0, 0.42, 0.05)
+  carapace.castShadow = true
+  enemy.glow = std(HEX.chartreuse, HEX.chartreuse, 0.9)
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), enemy.glow)
+  eyeL.position.set(-0.14, 0.4, -0.28)
   const eyeR = eyeL.clone()
-  eyeR.position.x = 0.16
-  enemy.group.add(mesh, clawL, clawR, nose, eyeL, eyeR)
-  enemy.eye.set(0, 0.42, -0.32)
+  eyeR.position.x = 0.14
+  const jaw = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), std(HEX.slag))
+  jaw.rotation.x = Math.PI / 2
+  jaw.position.set(0, 0.28, -0.42)
+  enemy.group.add(body, carapace, eyeL, eyeR, jaw)
+  const legGeo = new THREE.CylinderGeometry(0.035, 0.02, 0.32, 6)
+  const legMat = std(0x2e2622)
+  for (const side of [-1, 1]) {
+    for (const [z, base] of [[-0.12, 0.5], [0.16, 0.2]] as const) {
+      const pivot = limb(enemy.group, legGeo, legMat, side * 0.38, 0.28, z, base * side)
+      enemy.limbs.push(pivot)
+    }
+  }
+  enemy.eye.set(0, 0.4, -0.28)
 }
 
 function dressCaster(enemy: Enemy) {
   enemy.radius = 0.48
   enemy.height = 2.25
-  enemy.centerY = 1.15
-  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.15, 0.46), std(HEX.bone, HEX.bone, 0.08))
-  pillar.position.y = 1.08
-  pillar.castShadow = true
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, 0.72), std(HEX.nickel, 0x000000, 0))
-  collar.position.y = 1.92
-  enemy.glow = std(HEX.carmine, HEX.carmine, 0.85)
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), enemy.glow)
-  eye.position.set(0, 1.62, -0.3)
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.7), std(HEX.slag))
-  foot.position.y = 0.06
-  enemy.group.add(pillar, collar, eye, foot)
-  enemy.eye.set(0, 1.62, -0.3)
+  enemy.centerY = 1.2
+  const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.42, 1.7, 8), std(HEX.bone, HEX.bone, 0.06))
+  robe.position.y = 0.9
+  robe.castShadow = true
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), std(0xe7dcc8, 0x000000, 0))
+  chest.scale.set(1, 1.15, 0.8)
+  chest.position.set(0, 1.7, 0)
+  chest.castShadow = true
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.035, 6, 16), std(HEX.nickel, HEX.nickel, 0.15))
+  collar.rotation.x = Math.PI / 2
+  collar.position.y = 2.02
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.015, 6, 24), std(HEX.bone, HEX.carmine, 0.4))
+  halo.rotation.x = Math.PI / 2
+  halo.position.y = 2.15
+  enemy.glow = std(HEX.carmine, HEX.carmine, 1.1)
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), enemy.glow)
+  eye.position.set(0, 1.72, -0.22)
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.1, 8), std(HEX.slag))
+  foot.position.y = 0.05
+  halo.userData.spin = true
+  enemy.group.add(robe, chest, collar, halo, eye, foot)
+  enemy.eye.set(0, 1.72, -0.22)
 }
 
 function dressBulwark(enemy: Enemy) {
   enemy.radius = 0.9
-  enemy.height = 1.7
-  enemy.centerY = 0.9
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.45, 0.72), std(HEX.iron))
-  body.position.y = 0.85
+  enemy.height = 1.75
+  enemy.centerY = 0.95
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.7, 4, 8), std(0x4a3c34))
+  body.position.set(0, 0.85, 0.1)
   body.castShadow = true
-  enemy.glow = std(HEX.nickel, HEX.bone, 0.25)
-  const shield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.28, 0.12), enemy.glow)
-  shield.position.set(0, 0.95, -0.5)
+  const pauldronL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), std(HEX.slag))
+  pauldronL.scale.set(1.2, 0.7, 0.8)
+  pauldronL.position.set(-0.42, 1.25, 0.05)
+  const pauldronR = pauldronL.clone()
+  pauldronR.position.x = 0.42
+  enemy.glow = std(0xd9d0c4, HEX.bone, 0.12)
+  const shield = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.15, 0.08), enemy.glow)
+  shield.position.set(0, 0.95, -0.48)
   shield.castShadow = true
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.07, 0.04), std(HEX.ember, HEX.ember, 0.55))
-  slit.position.set(0, 1.15, -0.58)
-  enemy.group.add(body, shield, slit)
-  enemy.eye.set(0, 1.15, -0.5)
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.28, 0.04), std(0x8a7d72, HEX.ember, 0.15))
+  rim.position.set(0, 0.95, -0.5)
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12), std(HEX.nickel, HEX.nickel, 0.2))
+  boss.rotation.x = Math.PI / 2
+  boss.position.set(0, 0.95, -0.56)
+  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.045, 0.03), std(HEX.ember, HEX.ember, 0.9))
+  slit.position.set(0, 1.2, -0.58)
+  enemy.group.add(body, pauldronL, pauldronR, shield, rim, boss, slit)
+  const legGeo = new THREE.CylinderGeometry(0.09, 0.07, 0.32, 6)
+  enemy.limbs.push(limb(enemy.group, legGeo, std(0x3a302c), -0.2, 0.42, 0.12, 0.15))
+  enemy.limbs.push(limb(enemy.group, legGeo, std(0x3a302c), 0.2, 0.42, 0.12, 0.15))
+  enemy.eye.set(0, 1.2, -0.5)
 }
 
 function dressBoss(enemy: Enemy) {
   enemy.radius = 1.9
-  enemy.height = 4.4
-  enemy.centerY = 2.2
-  enemy.glow = std(HEX.carmine, HEX.carmine, 0.55)
-  const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 18, 14), enemy.glow)
-  core.position.y = 2.25
+  enemy.height = 4.6
+  enemy.centerY = 2.25
+  enemy.glow = std(HEX.carmine, HEX.carmine, 0.7)
+  const core = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 16), enemy.glow)
+  core.position.y = 2.35
   core.castShadow = true
-  const ribMat = std(HEX.bone, HEX.bone, 0.12)
-  for (const side of [-1, 1]) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.1, 0.55), ribMat)
-    rib.position.set(side * 1.7, 2.15, 0)
+  const heart = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), std(0xfff1c8, HEX.ember, 1.3))
+  heart.position.set(0, 2.4, -0.55)
+  const ribMat = std(0xe7dcc8, HEX.bone, 0.08)
+  for (let i = 0; i < 6; i++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.7, 0.28), ribMat)
+    const angle = (i / 6) * Math.PI * 2
+    rib.position.set(Math.sin(angle) * 1.55, 2.2, Math.cos(angle) * 1.55)
+    rib.lookAt(0, 2.2, 0)
     rib.castShadow = true
     enemy.group.add(rib)
   }
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.6, 0.22), ribMat)
-  back.position.set(0, 2.2, 1.55)
-  const crown = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.07, 8, 28), ribMat)
+  const crown = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.06, 8, 28), ribMat)
   crown.rotation.x = Math.PI / 2
-  crown.position.y = 3.7
-  const eyeMat = std(HEX.chartreuse, HEX.chartreuse, 1.05)
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), eyeMat)
-  eye.position.set(0, 2.45, -1.35)
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, 0.35, 8), std(HEX.nickel, 0x000000, 0))
-  base.position.y = 0.18
-  enemy.eye.set(0, 2.45, -1.35)
+  crown.position.y = 3.85
+  const crown2 = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.04, 8, 24), std(HEX.nickel, HEX.carmine, 0.25))
+  crown2.rotation.x = Math.PI / 2
+  crown2.position.y = 4.15
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), std(HEX.chartreuse, HEX.chartreuse, 1.2))
+  eye.position.set(0, 2.55, -1.2)
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.85, 0.42, 10), std(0xc8beb4, 0x000000, 0))
+  base.position.y = 0.22
+  base.castShadow = true
+  const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.15, 0.12, 12), std(0x4a3c36))
+  dais.position.y = 0.06
+  const armGeo = new THREE.CylinderGeometry(0.08, 0.12, 1.3, 7)
+  const armL = limb(enemy.group, armGeo, ribMat, -1.35, 2.6, 0, 0.4)
+  const armR = limb(enemy.group, armGeo, ribMat, 1.35, 2.6, 0, 0.4)
+  enemy.limbs.push(armL, armR)
+  enemy.eye.set(0, 2.55, -1.2)
   enemy.beamMat = new THREE.MeshBasicMaterial({
     color: HEX.bone,
     transparent: true,
-    opacity: 0.6,
+    opacity: 0.45,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   })
-  const beamGeo = new THREE.BoxGeometry(0.55, 0.08, 1)
+  const beamGeo = new THREE.BoxGeometry(0.28, 0.05, 1)
   beamGeo.translate(0, 0, 0.5)
   enemy.beam = new THREE.Mesh(beamGeo, enemy.beamMat)
   enemy.beam.visible = false
   enemy.group.parent?.add(enemy.beam)
-  enemy.group.add(core, back, crown, eye, base)
+  enemy.group.add(core, heart, crown, crown2, eye, base, dais)
 }
 
 function dressDummy(enemy: Enemy) {
   enemy.radius = 0.5
   enemy.height = 1.7
   enemy.centerY = 1
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.6, 0.26), std(HEX.bone, HEX.bone, 0.15))
-  post.position.y = 0.8
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.5, 8), std(HEX.bone, HEX.bone, 0.12))
+  post.position.y = 0.75
   post.castShadow = true
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.48, 0.045, 8, 24),
-    new THREE.MeshBasicMaterial({ color: HEX.chartreuse }),
-  )
-  ring.position.set(0, 1.15, -0.16)
-  const pit = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), std(HEX.carmine, HEX.carmine, 1.2))
-  pit.position.set(0, 1.15, -0.18)
-  enemy.glow = std(HEX.chartreuse, HEX.chartreuse, 1.2)
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 8, 24), new THREE.MeshBasicMaterial({ color: HEX.chartreuse }))
+  ring.position.set(0, 1.2, -0.12)
+  const pit = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), std(HEX.carmine, HEX.carmine, 0.8))
+  pit.position.set(0, 1.2, -0.16)
+  enemy.glow = std(HEX.chartreuse, HEX.chartreuse, 0.8)
   enemy.group.add(post, ring, pit)
-  enemy.eye.set(0, 1.15, -0.2)
+  enemy.eye.set(0, 1.2, -0.16)
 }

@@ -264,6 +264,8 @@ export class Ui {
 
   hit(kind: 'hit' | 'weak' | 'block') {
     this.hitText.textContent = kind === 'weak' ? 'Clean' : kind === 'block' ? 'Glance' : ''
+    this.crosshair.classList.add('hot')
+    window.setTimeout(() => this.crosshair.classList.remove('hot'), 110)
     this.hitmark.classList.remove('on')
     void this.hitmark.offsetWidth
     this.hitmark.className = `on ${kind}`
@@ -274,7 +276,7 @@ export class Ui {
   }
 
   hurtDir(angle: number) {
-    this.dir.style.transform = `rotate(${angle}rad)`
+    this.dir.style.transform = `translate(-50%, -50%) rotate(${angle}rad)`
     this.dir.classList.add('on')
     window.setTimeout(() => this.dir.classList.remove('on'), 320)
   }

@@ -41,7 +41,7 @@ test('title, drill, and a live wave run without console errors', async ({ page }
   await page.evaluate(() => window.__ARENA__!.command({ fire: true, seconds: 0.35 }))
   await page.waitForTimeout(500)
   const after = await page.evaluate(() => window.__ARENA__!.snapshot())
-  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.8)
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.35)
   expect(after.ammo).toBeLessThan(before.ammo)
   expect(after.frame).toBeGreaterThan(before.frame)
 

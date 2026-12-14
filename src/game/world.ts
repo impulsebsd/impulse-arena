@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { AABB, MapId, PickupKind } from './types'
 import { HEX, yawTo } from './util'
+import { brickMaterial, darkMetalMaterial, floorMaterial, grateMaterial, metalMaterial, skyMaterial } from './textures'
 
 export interface SpawnPoint {
   x: number
@@ -42,65 +43,27 @@ function standard(key: string, color: number, roughness: number, metalness: numb
   return material
 }
 
-let floorTexture: THREE.CanvasTexture | null = null
-let wallTexture: THREE.CanvasTexture | null = null
-
-function noiseTexture(base: string, line: string, count: number) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 512
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = base
-  ctx.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < count; i++) {
-    const v = 18 + Math.random() * 36
-    ctx.fillStyle = `rgba(${v},${v - 4},${v - 8},0.18)`
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2)
-  }
-  ctx.strokeStyle = line
-  ctx.lineWidth = 1
-  for (let i = 0; i <= 512; i += 64) {
-    ctx.beginPath()
-    ctx.moveTo(i, 0)
-    ctx.lineTo(i, 512)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(0, i)
-    ctx.lineTo(512, i)
-    ctx.stroke()
-  }
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.wrapS = THREE.RepeatWrapping
-  texture.wrapT = THREE.RepeatWrapping
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
-}
-
-function floorMat(rx: number, rz: number) {
-  if (!floorTexture) floorTexture = noiseTexture('#3a322c', 'rgba(240,230,212,0.06)', 5000)
-  const map = floorTexture.clone()
-  map.repeat.set(rx, rz)
-  map.needsUpdate = true
-  return new THREE.MeshStandardMaterial({
-    map,
-    color: 0xffffff,
-    roughness: 0.9,
-    metalness: 0.04,
-  })
-}
-
 function wallMat() {
   const cached = mats.get('wall') as THREE.MeshStandardMaterial | undefined
   if (cached) return cached
-  if (!wallTexture) wallTexture = noiseTexture('#4a4038', 'rgba(240,230,212,0.04)', 2500)
-  const material = new THREE.MeshStandardMaterial({
-    map: wallTexture,
-    color: 0xffffff,
-    roughness: 0.84,
-    metalness: 0.08,
-  })
+  const material = brickMaterial()
   mats.set('wall', material)
+  return material
+}
+
+function ironMat() {
+  const cached = mats.get('iron') as THREE.MeshStandardMaterial | undefined
+  if (cached) return cached
+  const material = darkMetalMaterial()
+  mats.set('iron', material)
+  return material
+}
+
+function coverMat() {
+  const cached = mats.get('cover') as THREE.MeshStandardMaterial | undefined
+  if (cached) return cached
+  const material = metalMaterial()
+  mats.set('cover', material)
   return material
 }
 
@@ -109,10 +72,10 @@ export function buildWorld(id: MapId): World {
   const boxes: AABB[] = []
   const forges: THREE.MeshStandardMaterial[] = []
   const walls = wallMat()
-  const trim = standard('trim', HEX.bone, 0.45, 0.25, HEX.bone, 0.18)
-  const iron = standard('iron', HEX.iron, 0.78, 0.18)
-  const slag = standard('slag', HEX.slag, 0.7, 0.22)
-  const nickel = standard('nickel', HEX.nickel, 0.38, 0.62)
+  const trim = standard('trim', HEX.bone, 0.4, 0.28, HEX.bone, 0.22)
+  const iron = ironMat()
+  const slag = walls
+  const nickel = coverMat()
 
   const add = (x: number, y: number, z: number, w: number, h: number, d: number, material: THREE.Material, collide = true) => {
     const mesh = new THREE.Mesh(boxGeo(w, h, d), material)
@@ -146,26 +109,32 @@ export function buildWorld(id: MapId): World {
     add(0, ty, halfZ + t / 2, lenX, 0.14, t, trim, false)
     add(-halfX - t / 2, ty, 0, t, 0.14, lenZ, trim, false)
     add(halfX + t / 2, ty, 0, t, 0.14, lenZ, trim, false)
-    const floor = new THREE.Mesh(boxGeo((halfX + t) * 2, 0.5, (halfZ + t) * 2), floorMat((halfX + t) / 3.2, (halfZ + t) / 3.2))
+    const floor = new THREE.Mesh(
+      boxGeo((halfX + t) * 2, 0.5, (halfZ + t) * 2),
+      floorMaterial((halfX + t) / 4.2, (halfZ + t) / 4.2),
+    )
     floor.position.y = -0.25
     floor.receiveShadow = true
     group.add(floor)
+    furnish(group, halfX, halfZ, height)
   }
 
   const forgeMat = standard('forge', HEX.carmine, 0.45, 0.08, HEX.carmine, 0.65)
   forges.push(forgeMat)
 
   const forge = (x: number, z: number, radius = 1.35) => {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.12, 0.1, 28), forgeMat)
-    mesh.position.set(x, 0.05, z)
-    mesh.receiveShadow = true
-    group.add(mesh)
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.22, 0.04, 8, 28), trim)
+    const lip = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.18, radius + 0.28, 0.22, 20), iron)
+    lip.position.set(x, 0.1, z)
+    lip.castShadow = true
+    lip.receiveShadow = true
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius * 0.9, 0.06, 24), forgeMat)
+    mesh.position.set(x, 0.16, z)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.05, 0.035, 8, 28), trim)
     ring.rotation.x = Math.PI / 2
-    ring.position.set(x, 0.1, z)
-    group.add(ring)
-    const light = new THREE.PointLight(0xff5a40, 14, 12, 2)
-    light.position.set(x, 1.5, z)
+    ring.position.set(x, 0.2, z)
+    group.add(lip, mesh, ring)
+    const light = new THREE.PointLight(0xff5a40, 22, 14, 2)
+    light.position.set(x, 1.35, z)
     group.add(light)
   }
 
@@ -177,7 +146,7 @@ export function buildWorld(id: MapId): World {
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) add(sx * c, 1.85, sz * c, corner, 3.7, corner, slag)
     }
-    add(0, 1.65, 0, 2.5, 3.3, 2.5, iron)
+    add(0, 1.65, 0, 2.5, 3.3, 2.5, walls)
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) add(sx * 5.5, 0.42, sz * 5.2, 1.9, 0.84, 1.9, nickel)
     }
@@ -301,6 +270,41 @@ export function buildWorld(id: MapId): World {
     inner: { minX: -16.4, maxX: 16.4, minY: 0, maxY: 4, minZ: -16.4, maxZ: 16.4 },
     forges,
   }
+}
+
+function furnish(group: THREE.Group, halfX: number, halfZ: number, height: number) {
+  const pipeMat = ironMat()
+  const grate = grateMaterial()
+  const span = Math.max(4, halfX * 1.5)
+  for (const z of [-halfZ + 0.45, halfZ - 0.45]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, span, 8), pipeMat)
+    pipe.rotation.z = Math.PI / 2
+    pipe.position.set(0, height - 0.55, z)
+    pipe.castShadow = true
+    group.add(pipe)
+  }
+  const chainMat = metalMaterial()
+  for (const x of [-halfX * 0.55, halfX * 0.4]) {
+    const chain = new THREE.Group()
+    for (let i = 0; i < 5; i++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 6, 10), chainMat)
+      link.position.y = -i * 0.16
+      link.rotation.y = i % 2 === 0 ? 0 : Math.PI / 2
+      chain.add(link)
+    }
+    chain.position.set(x, height - 0.2, -halfZ + 0.7)
+    group.add(chain)
+  }
+  const vent = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.08), grate)
+  vent.position.set(halfX - 0.2, height * 0.55, 0)
+  group.add(vent)
+  const vent2 = vent.clone()
+  vent2.position.set(-halfX + 0.2, height * 0.55, 0)
+  group.add(vent2)
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(80, 28, 18), skyMaterial())
+  sky.frustumCulled = false
+  sky.renderOrder = -1
+  group.add(sky)
 }
 
 function pad(group: THREE.Group, material: THREE.Material, x: number, z: number) {

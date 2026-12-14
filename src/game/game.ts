@@ -3,6 +3,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js'
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import type { Command, MapId, Mode, PickupKind, ResolvedQuality, Settings, Snapshot } from './types'
 import { mapName } from './types'
 import { HEX, aimDirection, clamp, damp, formatTime, forwardOf, yawTo } from './util'
@@ -20,10 +23,10 @@ import { Director } from './director'
 import { Ui, type DrillSteps } from './ui'
 import { buildWorld, tickForges, type World } from './world'
 
-const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boolean; bloomScale: number; strength: number }> = {
-  low: { dpr: 1, shadow: 0, bloom: true, bloomScale: 0.32, strength: 0.18 },
-  medium: { dpr: 1.15, shadow: 512, bloom: true, bloomScale: 0.45, strength: 0.22 },
-  high: { dpr: 1.5, shadow: 1024, bloom: true, bloomScale: 0.55, strength: 0.26 },
+const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boolean; ssao: boolean; fxaa: boolean; bloomScale: number; strength: number }> = {
+  low: { dpr: 1, shadow: 0, bloom: false, ssao: false, fxaa: false, bloomScale: 0.3, strength: 0 },
+  medium: { dpr: 1.15, shadow: 512, bloom: true, ssao: false, fxaa: false, bloomScale: 0.45, strength: 0.2 },
+  high: { dpr: 1.5, shadow: 1024, bloom: true, ssao: true, fxaa: true, bloomScale: 0.5, strength: 0.24 },
 }
 
 const _forward = new THREE.Vector3()
@@ -39,6 +42,7 @@ export class Game {
   private readonly camera = new THREE.PerspectiveCamera(74, 1, 0.08, 140)
   private composer: EffectComposer | null = null
   private bloom: UnrealBloomPass | null = null
+  private fxaa: ShaderPass | null = null
   private readonly sun = new THREE.DirectionalLight(0xffe4cc, 2.7)
   private readonly clock = new THREE.Clock()
   private readonly canvas: HTMLCanvasElement
@@ -132,8 +136,8 @@ export class Game {
       return
     }
 
-    this.scene.background = new THREE.Color(HEX.fog)
-    this.scene.fog = new THREE.FogExp2(HEX.fog, 0.022)
+    this.scene.background = null
+    this.scene.fog = new THREE.FogExp2(0x2a1816, 0.02)
     const hemi = new THREE.HemisphereLight(0xe4d2c2, 0x2a1814, 1.05)
     this.scene.add(hemi)
     this.sun.position.set(16, 26, 10)
@@ -219,10 +223,14 @@ export class Game {
       this.input.beginFrame(dt)
       this.consumePause()
       if (this.mode === 'title') {
-        this.orbit += dt * (this.reduce ? 0.04 : 0.11)
-        const radius = this.world.orbit
-        this.camera.position.set(Math.sin(this.orbit) * radius, this.world.orbitHeight, Math.cos(this.orbit) * radius)
-        this.camera.lookAt(0, 1.3, 0)
+        this.orbit += dt * (this.reduce ? 0.05 : 0.18)
+        const flue = this.mapId === 'flue'
+        const radius = flue ? 6 : 11
+        const x = Math.sin(this.orbit) * radius
+        const z = Math.cos(this.orbit) * radius * 0.72
+        const y = (flue ? 2.5 : 7.4) + Math.sin(this.orbit * 0.6) * 0.3
+        this.camera.position.set(x, y, z)
+        this.camera.lookAt(Math.sin(this.orbit + 0.7) * 2, 1.1, Math.cos(this.orbit + 0.7) * 2)
         this.view.hide()
         this.particles.update(dt)
       } else if (this.mode === 'playing' && !this.hold) {
@@ -385,8 +393,14 @@ export class Game {
     if (this.input.slot !== null) switched = this.arsenal.switchTo(this.input.slot)
     else if (this.input.swap) switched = this.arsenal.cycle(1)
     else if (this.input.wheel !== 0) switched = this.arsenal.cycle(this.input.wheel > 0 ? 1 : -1)
-    if (switched) this.ui.toast(this.arsenal.def.name)
-    if (this.input.reload && this.arsenal.startReload()) this.audio.reload()
+    if (switched) {
+      this.ui.toast(this.arsenal.def.name)
+      this.view.playSwap()
+    }
+    if (this.input.reload && this.arsenal.startReload()) {
+      this.audio.reload()
+      this.view.playReload()
+    }
   }
 
   private tryFire() {
@@ -394,10 +408,18 @@ export class Game {
     if (!this.input.fire && !aimed) return
     if (this.arsenal.reloading) return
     if (!this.arsenal.canFire()) {
-      if (this.input.fire && this.arsenal.startReload()) this.audio.reload()
+      if (this.input.fire && this.arsenal.startReload()) {
+        this.audio.reload()
+        this.view.playReload()
+      }
       return
     }
+    const wasReloading = this.arsenal.reloading
     if (!this.arsenal.pull()) return
+    if (!wasReloading && this.arsenal.reloading) {
+      this.audio.reload()
+      this.view.playReload()
+    }
     const def = this.arsenal.def
     this.player.kick(def.recoil, def.visual, def.shake, def.fov)
     this.view.pulse()
@@ -458,7 +480,7 @@ export class Game {
     z: number,
     announce: boolean,
   ) {
-    if (!enemy.active || (enemy.spawnT > 0 && enemy.kind !== 'dummy')) return
+    if (!enemy.active || enemy.state === 'dead' || (enemy.spawnT > 0 && enemy.kind !== 'dummy')) return
     let damage = amount * (this.buffOver > 0 ? 1.75 : 1)
     if (blocked) damage *= 0.32
     if (weak) damage *= enemy.kind === 'boss' ? 1.55 : 1.35
@@ -492,8 +514,9 @@ export class Game {
       this.kills += 1
     } else this.drill.fire = true
     const color = enemy.kind === 'boss' ? HEX.ember : HEX.carmine
-    this.particles.burst(enemy.x, enemy.centerY, enemy.z, color, enemy.kind === 'boss' ? 36 : 16, 7, 0.5, 0.18)
-    this.horde.retire(enemy)
+    this.particles.burst(enemy.x, enemy.centerY, enemy.z, color, enemy.kind === 'boss' ? 40 : 18, 7, 0.45, 0.16)
+    this.particles.burst(enemy.x, enemy.centerY + 0.2, enemy.z, HEX.bone, enemy.kind === 'boss' ? 16 : 8, 4, 0.3, 0.08)
+    enemy.shatter()
   }
 
   private splash(x: number, y: number, z: number, damage: number, radius: number, ignore: Enemy | null) {
@@ -911,8 +934,8 @@ export class Game {
     this.mapId = id
     this.world = buildWorld(id)
     this.scene.add(this.world.group)
-    this.scene.fog = new THREE.FogExp2(HEX.fog, this.world.fog)
-    this.scene.background = new THREE.Color(HEX.fog)
+    this.scene.fog = new THREE.FogExp2(0x2a1816, this.world.fog)
+    this.scene.background = null
     this.particles.setBounds(this.world.inner)
   }
 
@@ -925,18 +948,31 @@ export class Game {
       this.sun.shadow.map?.dispose()
       this.sun.shadow.map = null
     }
-    if (profile.bloom && !this.composer) {
+    this.composer?.dispose()
+    this.composer = null
+    this.bloom = null
+    this.fxaa = null
+    const heavy = profile.bloom || profile.ssao || profile.fxaa
+    if (heavy) {
       this.composer = new EffectComposer(this.renderer)
-      this.composer.addPass(new RenderPass(this.scene, this.camera))
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), profile.strength, 0.32, 0.92)
-      this.composer.addPass(this.bloom)
+      if (profile.ssao) {
+        const ssao = new SSAOPass(this.scene, this.camera, 512, 512, 16)
+        ssao.kernelRadius = 4
+        ssao.minDistance = 0.004
+        ssao.maxDistance = 0.035
+        this.composer.addPass(ssao)
+      } else {
+        this.composer.addPass(new RenderPass(this.scene, this.camera))
+      }
+      if (profile.bloom) {
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), profile.strength, 0.28, 0.9)
+        this.composer.addPass(this.bloom)
+      }
+      if (profile.fxaa) {
+        this.fxaa = new ShaderPass(FXAAShader)
+        this.composer.addPass(this.fxaa)
+      }
       this.composer.addPass(new OutputPass())
-    } else if (!profile.bloom && this.composer) {
-      this.composer.dispose()
-      this.composer = null
-      this.bloom = null
-    } else if (this.bloom) {
-      this.bloom.strength = profile.strength
     }
     this.resize()
   }
@@ -953,11 +989,18 @@ export class Game {
     this.camera.updateProjectionMatrix()
     this.renderer.setPixelRatio(pixelRatio)
     this.renderer.setSize(width, height, false)
-    if (!this.composer || !this.bloom) return
+    if (!this.composer) return
     this.composer.setPixelRatio(pixelRatio)
     this.composer.setSize(width, height)
-    this.bloom.strength = profile.strength
-    this.bloom.setSize(Math.max(2, Math.floor(width * pixelRatio * profile.bloomScale)), Math.max(2, Math.floor(height * pixelRatio * profile.bloomScale)))
+    if (this.bloom && profile.bloom) {
+      this.bloom.strength = profile.strength
+      this.bloom.setSize(
+        Math.max(2, Math.floor(width * pixelRatio * profile.bloomScale)),
+        Math.max(2, Math.floor(height * pixelRatio * profile.bloomScale)),
+      )
+    }
+    const resolution = this.fxaa?.material.uniforms.resolution?.value as { set: (x: number, y: number) => void } | undefined
+    resolution?.set(1 / (width * pixelRatio), 1 / (height * pixelRatio))
   }
 
   private measure(dt: number) {

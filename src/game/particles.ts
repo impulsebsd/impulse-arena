@@ -203,10 +203,10 @@ export class Particles {
     part.vz = (Math.random() - 0.5) * 0.25
     part.life = 2 + Math.random() * 3
     part.max = part.life
-    part.size = 0.04 + Math.random() * 0.04
-    part.r = 0.85
-    part.g = 0.7
-    part.b = 0.55
+    part.size = 0.05 + Math.random() * 0.06
+    part.r = 1
+    part.g = 0.42 + Math.random() * 0.2
+    part.b = 0.18
     part.gravity = 0
     part.ash = true
   }
