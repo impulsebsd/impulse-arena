@@ -37,15 +37,15 @@ interface ClipNames {
 const CLIPS: Record<Exclude<EnemyKind, 'dummy'>, ClipNames> = {
   skitter: { idle: 'Idle', move: 'Walk', run: 'Walk', attack: 'Attack', hit: null, death: 'Death' },
   caster: { idle: 'Idle', move: 'Walking_A', run: 'Running_A', attack: 'Spellcast_Shoot', hit: 'Hit_A', death: 'Death_A' },
-  bulwark: { idle: 'Idle', move: 'Walking_A', run: 'Running_A', attack: '2H_Melee_Attack_Chop', hit: 'Hit_A', death: 'Death_A' },
-  boss: { idle: 'Idle', move: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' },
+  bulwark: { idle: 'Idle', move: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', hit: 'Hit_A', death: 'Death_A' },
+  boss: { idle: 'Flying_Idle', move: 'Fast_Flying', run: 'Fast_Flying', attack: 'Headbutt', hit: 'HitReact', death: 'Death' },
 }
 
 const HEIGHT: Record<Exclude<EnemyKind, 'dummy'>, number> = {
   skitter: 0.78,
-  caster: 2.2,
-  bulwark: 1.95,
-  boss: 4.7,
+  caster: 2.86,
+  bulwark: 2.75,
+  boss: 4.4,
 }
 
 const FILES: Record<Exclude<EnemyKind, 'dummy'>, string> = {
@@ -56,6 +56,7 @@ const FILES: Record<Exclude<EnemyKind, 'dummy'>, string> = {
 }
 
 const loaded = new Map<EnemyKind, Awaited<ReturnType<GLTFLoader['loadAsync']>>>()
+let shieldGltf: Awaited<ReturnType<GLTFLoader['loadAsync']>> | null = null
 let loading: Promise<void> | null = null
 
 const loader = new GLTFLoader()
@@ -66,11 +67,14 @@ export function preloadFigures() {
     loading = (async () => {
       await MeshoptDecoder.ready
       const base = import.meta.env.BASE_URL
-      await Promise.all(
-        (Object.keys(FILES) as Exclude<EnemyKind, 'dummy'>[]).map(async (kind) => {
-          loaded.set(kind, await loader.loadAsync(`${base}models/${FILES[kind]}`))
-        }),
-      )
+      const [shield, ...models] = await Promise.all([
+        loader.loadAsync(`${base}models/shield.glb`),
+        ...(Object.keys(FILES) as Exclude<EnemyKind, 'dummy'>[]).map((kind) => loader.loadAsync(`${base}models/${FILES[kind]}`)),
+      ])
+      shieldGltf = shield
+      ;(Object.keys(FILES) as Exclude<EnemyKind, 'dummy'>[]).forEach((kind, index) => {
+        loaded.set(kind, models[index])
+      })
     })()
   }
   return loading
@@ -84,16 +88,37 @@ export function paintDetail(materials: THREE.MeshStandardMaterial[], on: boolean
   }
 }
 
-function rim(material: THREE.MeshStandardMaterial) {
+function kilnShade(material: THREE.MeshStandardMaterial, veins: boolean) {
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
-      float rimDot = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
-      outgoingLight += vec3(0.72, 0.28, 0.16) * pow(rimDot, 2.4) * 0.55;
-      #include <opaque_fragment>
-      `,
-    )
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKilnPos;')
+      .replace(
+        '#include <project_vertex>',
+        'vKilnPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vKilnPos;
+         float kilnCrack(vec3 p) {
+           float n = sin(p.x * 8.5) + sin(p.y * 11.0 + p.z * 6.5) + sin(p.x * 17.0 - p.y * 4.0 + p.z * 9.0);
+           return smoothstep(1.7, 2.25, n);
+         }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         ${veins ? 'totalEmissiveRadiance += vec3(0.85, 0.12, 0.04) * kilnCrack(vKilnPos) * 1.05;' : ''}`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+        float rimDot = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+        outgoingLight += vec3(1.0, 0.26, 0.1) * pow(rimDot, 1.85) * 0.95;
+        #include <opaque_fragment>
+        `,
+      )
   }
 }
 
@@ -109,31 +134,52 @@ function glowMat(color: number, intensity: number): GlowMat {
   return material
 }
 
+function kilnColor(kind: EnemyKind, name: string) {
+  const id = name.toLowerCase()
+  if (/eye/.test(id)) return kind === 'skitter' ? HEX.chartreuse : HEX.carmine
+  if (/skull|jaw|head|helmet|horn/.test(id)) return 0xd7cbb8
+  if (/hat|cloak|cape/.test(id)) return 0x140e10
+  if (/shield/.test(id)) return 0x8a7568
+  if (kind === 'boss') return 0x1a1012
+  if (kind === 'skitter') return 0x140e10
+  return 0x221816
+}
+
 function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted: THREE.MeshStandardMaterial[], shells: THREE.MeshStandardMaterial[]) {
-  const tint = kind === 'caster' ? 0x4a2824 : kind === 'bulwark' ? 0x3a2822 : kind === 'boss' ? 0x5a382c : 0x1a1214
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh
     if (!mesh.isMesh) return
     mesh.castShadow = !simple
     mesh.receiveShadow = true
+    mesh.frustumCulled = false
+    const eye = /eye/i.test(mesh.name)
     const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     const next = source.map((material) => {
       const standard = (material as THREE.MeshStandardMaterial).clone()
-      standard.color.multiplyScalar(kind === 'skitter' ? 0.55 : 0.82)
-      standard.color.lerp(new THREE.Color(tint), kind === 'skitter' ? 0.55 : 0.42)
-      standard.roughness = THREE.MathUtils.clamp(standard.roughness, 0.35, 0.9)
-      standard.metalness = kind === 'bulwark' || kind === 'boss' ? Math.max(standard.metalness, 0.28) : standard.metalness * 0.6
-      if (/shield/i.test(mesh.name)) {
+      const keepSpider = kind === 'skitter'
+      if (!keepSpider) {
+        standard.map = null
+        standard.aoMap = null
+        standard.normalMap = null
+        standard.color.setHex(kilnColor(kind, mesh.name))
+      } else {
+        standard.color.setHex(0x2a1814)
+      }
+      standard.roughness = eye ? 0.28 : 0.86
+      standard.metalness = /shield|helmet/.test(mesh.name.toLowerCase()) ? 0.55 : 0.18
+      if (eye) {
+        standard.emissive.setHex(kilnColor(kind, mesh.name))
+        standard.emissiveIntensity = 1.15
+      } else if (/shield/i.test(mesh.name)) {
         standard.emissive.setHex(HEX.carmine)
-        standard.emissiveIntensity = 0.08
+        standard.emissiveIntensity = 0.05
         standard.userData.shield = true
       }
       standard.userData.baseEmissive = standard.emissive.clone()
       standard.userData.baseI = standard.emissiveIntensity
       standard.userData.paintable = true
       standard.userData.normal = standard.normalMap
-      if (!simple) rim(standard)
-      else standard.normalMap = null
+      if (!simple && !eye) kilnShade(standard, true)
       painted.push(standard)
       shells.push(standard)
       return standard
@@ -149,14 +195,27 @@ function hideProps(root: THREE.Object3D, kind: EnemyKind) {
   })
 }
 
-function fit(model: THREE.Object3D, height: number) {
+function boundsOf(model: THREE.Object3D) {
+  const box = new THREE.Box3()
+  const point = new THREE.Vector3()
+  let bones = 0
   model.updateWorldMatrix(true, true)
-  const box = new THREE.Box3().setFromObject(model)
+  model.traverse((obj) => {
+    if ((obj as THREE.Bone).isBone) {
+      bones += 1
+      box.expandByPoint(obj.getWorldPosition(point))
+    }
+  })
+  if (bones > 2 && !box.isEmpty()) return box
+  return new THREE.Box3().setFromObject(model)
+}
+
+function fit(model: THREE.Object3D, height: number) {
+  const box = boundsOf(model)
   const size = box.getSize(new THREE.Vector3())
   const scale = height / Math.max(0.001, size.y)
   model.scale.multiplyScalar(scale)
-  model.updateWorldMatrix(true, true)
-  const grounded = new THREE.Box3().setFromObject(model)
+  const grounded = boundsOf(model)
   model.position.y -= grounded.min.y
 }
 
@@ -199,6 +258,20 @@ function buildCreature(kind: Exclude<EnemyKind, 'dummy'>, simple: boolean): Figu
   if (!source) throw new Error(`Missing model for ${kind}`)
   const clone = cloneSkeleton(source.scene) as THREE.Group
   hideProps(clone, kind)
+  if (kind === 'bulwark' && shieldGltf) {
+    const shield = cloneSkeleton(shieldGltf.scene)
+    shield.name = 'RoundShield'
+    shield.traverse((obj) => {
+      obj.name = obj.name ? `shield-${obj.name}` : 'shield'
+    })
+    const hand = clone.getObjectByName('hand.l')
+    if (hand) {
+      shield.scale.setScalar(0.2)
+      shield.position.set(-0.12, 0.04, 0.02)
+      shield.rotation.set(0.15, 0.2, 1.25)
+      hand.add(shield)
+    } else clone.add(shield)
+  }
   const painted: THREE.MeshStandardMaterial[] = []
   const shells: THREE.MeshStandardMaterial[] = []
   restyle(clone, kind, simple, painted, shells)
@@ -225,6 +298,7 @@ function buildCreature(kind: Exclude<EnemyKind, 'dummy'>, simple: boolean): Figu
     const loop = clip.name === names.idle || clip.name === names.move || clip.name === names.run
     action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1)
     action.clampWhenFinished = !loop
+    if (clip.name === 'Fast_Flying') action.timeScale = 0.55
     actions.set(clip.name, action)
   }
   let current = ''
@@ -259,7 +333,7 @@ function buildCreature(kind: Exclude<EnemyKind, 'dummy'>, simple: boolean): Figu
 function buildDummy(simple: boolean): Figure {
   const visual = new THREE.Group()
   const bone = new THREE.MeshStandardMaterial({ color: 0xcbbba6, roughness: 0.45, metalness: 0.2 })
-  if (!simple) rim(bone)
+  if (!simple) kilnShade(bone, true)
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.45, 8), bone)
   post.position.y = 0.75
   post.castShadow = !simple

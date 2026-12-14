@@ -32,7 +32,7 @@ Three maps: Crucible, Flue, and Cooling Yard. Weapons are Rivet (carbine), Cinde
 
 Health, ammunition, and timed power-ups drop between waves. Score and combo are kept locally, with settings for sensitivity, invert, quality, volume, and music.
 
-Arenas, weapons, interface, and sound are original. The four fighters are rigged CC0 characters (Quaternius and Kay Lousberg), restyled for the kiln. See [CREDITS.md](CREDITS.md).
+Arenas, weapons, interface, and sound are original. The fighters are rigged CC0 characters: a Quaternius spider and dragon, and Kay Lousberg skeleton mage and warrior. See [CREDITS.md](CREDITS.md).
 
 ## Checks
 

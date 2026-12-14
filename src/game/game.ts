@@ -1099,7 +1099,7 @@ export class Game {
       this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
     } else {
       const id = kind === 'warden' ? 'boss' : kind
-      const ahead = kind === 'skitter' ? 2.55 : kind === 'caster' ? 2.05 : kind === 'bulwark' ? 1.9 : 4.15
+      const ahead = kind === 'skitter' ? 2.55 : kind === 'caster' ? 2.7 : kind === 'bulwark' ? 4.2 : 8.8
       const enemy = place(id, ahead, 0)
       if (enemy) {
         enemy.state = 'chase'

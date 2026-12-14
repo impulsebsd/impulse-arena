@@ -829,15 +829,15 @@ function dress(enemy: Enemy, kind: EnemyKind, simple: boolean) {
     enemy.centerY = 0.34
     enemy.eye.set(0, 0.38, -0.5)
   } else if (kind === 'caster') {
-    enemy.radius = 0.48
-    enemy.height = 2.25
-    enemy.centerY = 1.2
-    enemy.eye.set(0, 1.72, -0.22)
+    enemy.radius = 0.62
+    enemy.height = 2.93
+    enemy.centerY = 1.56
+    enemy.eye.set(0, 2.24, -0.29)
   } else if (kind === 'bulwark') {
-    enemy.radius = 0.95
-    enemy.height = 1.85
-    enemy.centerY = 1
-    enemy.eye.set(0, 1.42, -0.1)
+    enemy.radius = 1.28
+    enemy.height = 2.6
+    enemy.centerY = 1.35
+    enemy.eye.set(0, 1.95, -0.14)
   } else if (kind === 'boss') {
     enemy.radius = 1.9
     enemy.height = 4.8

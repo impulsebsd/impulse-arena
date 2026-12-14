@@ -13,30 +13,30 @@ Clips used: Idle, Walk, Jump (played as the lunge), Death. That pack has no sepa
 
 ## Caster
 
-- **Model:** Mage, KayKit Adventurers Character Pack 1.0
+- **Model:** Skeleton Mage, KayKit Skeletons Character Pack 1.0
 - **Author:** Kay Lousberg
-- **Source:** https://kaylousberg.com and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+- **Source:** https://kaylousberg.com and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
 - **License:** CC0 1.0 Universal
 
-Clips used: Idle, Walking_A, Running_A, Spellcast_Shoot, Hit_A, Death_A. Spare weapons in the file are hidden. The staff stays.
+Clips used: Idle, Walking_A, Running_A, Spellcast_Shoot, Hit_A, Death_A.
 
 ## Bulwark
 
-- **Model:** Barbarian, KayKit Adventurers Character Pack 1.0
+- **Model:** Skeleton Warrior and Skeleton Shield Large A, KayKit Skeletons Character Pack 1.0
 - **Author:** Kay Lousberg
-- **Source:** https://kaylousberg.com and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+- **Source:** https://kaylousberg.com and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
 - **License:** CC0 1.0 Universal
 
-Clips used: Idle, Walking_A, Running_A, 2H_Melee_Attack_Chop, Hit_A, Death_A. The round shield stays. Axes and the mug are hidden. Ember cracks on the shield brighten as it takes damage.
+Clips used: Idle, Walking_A, Running_A, 1H_Melee_Attack_Chop, Hit_A, Death_A. The large shield is parented to the right hand. Ember cracks on the shield brighten as it takes damage.
 
 ## Kiln Warden
 
-- **Model:** Demon, Ultimate Monsters
+- **Model:** Dragon Evolved, Ultimate Monsters
 - **Author:** Quaternius
 - **Source:** https://quaternius.com/packs/ultimatemonsters.html
 - **License:** CC0 1.0 Universal
 
-Clips used: Idle, Walk, Run, Punch, HitReact, Death. The demon is scaled up to the existing boss height. Below half health the chest core flares.
+Clips used: Flying_Idle, Fast_Flying, Headbutt, HitReact, Death. The dragon is scaled to the boss’s height. Below half health the chest core flares.
 
 ## Engine
 
