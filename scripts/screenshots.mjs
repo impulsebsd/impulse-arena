@@ -21,7 +21,7 @@ async function shoot(name, contextOptions, run) {
   })
   await page.addInitScript(() => localStorage.clear())
   await page.goto(base, { waitUntil: 'networkidle' })
-  await page.waitForFunction(() => (window.__ARENA__?.snapshot().frame ?? 0) > 8)
+  await page.waitForFunction(() => (window.__ARENA__?.snapshot().ready ?? false) && (window.__ARENA__?.snapshot().frame ?? 0) > 8)
   await run(page)
   await page.screenshot({ path: `${out}/${name}.png` })
   console.log(name, errors.length ? errors : 'ok')

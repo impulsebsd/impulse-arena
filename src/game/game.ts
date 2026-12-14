@@ -22,6 +22,7 @@ import { Particles, Streaks } from './particles'
 import { Director } from './director'
 import { Ui, type DrillSteps } from './ui'
 import { skyMaterial } from './textures'
+import { preloadFigures } from './figures'
 import { buildWorld, tickForges, type World } from './world'
 
 const PROFILE: Record<ResolvedQuality, { dpr: number; shadow: number; bloom: boolean; ssao: boolean; fxaa: boolean; bloomScale: number; strength: number }> = {
@@ -57,6 +58,8 @@ export class Game {
   private readonly ui: Ui
   private readonly player = new Player()
   private readonly horde!: Horde
+  private modelsPromise: Promise<void> = Promise.resolve()
+  private ready = false
   private readonly bolts!: Bolts
   private readonly arsenal = new Arsenal()
   private readonly pickups!: Pickups
@@ -160,7 +163,12 @@ export class Game {
     fill.position.set(-12, 8, -8)
     this.scene.add(fill)
 
-    this.horde = new Horde(this.scene, this.quality === 'low')
+    this.horde = new Horde(this.scene)
+    this.modelsPromise = preloadFigures().then(() => {
+      this.horde.mount(this.quality === 'low')
+      this.horde.setDetail(this.quality !== 'low')
+      this.ready = true
+    })
     this.bolts = new Bolts(this.scene)
     this.pickups = new Pickups(this.scene)
     this.particles = new Particles(420)
@@ -738,6 +746,10 @@ export class Game {
 
   private play(forceDrill: boolean) {
     this.audio.unlock()
+    void this.modelsPromise.then(() => this.beginPlay(forceDrill))
+  }
+
+  private beginPlay(forceDrill: boolean) {
     this.audio.ui()
     this.closeSettings()
     this.startRun(forceDrill || !this.settings.tutorialDone)
@@ -1031,6 +1043,10 @@ export class Game {
   }
 
   private pose(kind: 'wave' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
+    return this.modelsPromise.then(() => this.poseNow(kind))
+  }
+
+  private poseNow(kind: 'wave' | 'boss' | 'skitter' | 'caster' | 'bulwark' | 'warden') {
     this.startRun(false)
     this.hold = true
     this.portrait = kind !== 'wave' && kind !== 'boss'
@@ -1083,7 +1099,7 @@ export class Game {
       this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
     } else {
       const id = kind === 'warden' ? 'boss' : kind
-      const ahead = kind === 'skitter' ? 2.7 : kind === 'warden' ? 6.4 : 3.8
+      const ahead = kind === 'skitter' ? 2.55 : kind === 'caster' ? 2.05 : kind === 'bulwark' ? 1.9 : 4.15
       const enemy = place(id, ahead, 0)
       if (enemy) {
         enemy.state = 'chase'
@@ -1148,6 +1164,7 @@ export class Game {
       x: this.player.x,
       z: this.player.z,
       yaw: this.player.yaw,
+      ready: this.ready,
     }
   }
 }

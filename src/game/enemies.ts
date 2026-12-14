@@ -136,9 +136,9 @@ export class Enemy {
     this.bar.visible = false
     if (this.beam) this.beam.visible = false
     if (this.rig) {
-      this.rig.visual.visible = false
       this.rig.shards.visible = true
       this.rig.molten.visible = false
+      this.rig.play('death')
       for (const piece of this.rig.shards.children) piece.position.set(0, this.centerY, 0)
     }
   }
@@ -179,7 +179,10 @@ export class Horde {
 
   private readonly painted: THREE.MeshStandardMaterial[] = []
 
-  constructor(scene: THREE.Scene, simple = false) {
+  constructor(private readonly scene: THREE.Scene) {}
+
+  mount(simple = false) {
+    if (this.pool.length > 0) return
     const counts: [EnemyKind, number][] = [
       ['skitter', 12],
       ['caster', 6],
@@ -189,7 +192,7 @@ export class Horde {
     ]
     for (const [kind, count] of counts) {
       for (let i = 0; i < count; i++) {
-        const enemy = new Enemy(scene)
+        const enemy = new Enemy(this.scene)
         dress(enemy, kind, simple)
         if (enemy.rig) this.painted.push(...enemy.rig.painted)
         this.pool.push(enemy)
@@ -703,14 +706,34 @@ export class Horde {
     }
     if (rig) {
       for (const material of rig.shells) {
-        material.emissive.setHex(flashing ? 0xfff1e0 : 0x000000)
-        material.emissiveIntensity = flashing ? 0.55 : 0
+        if (flashing) {
+          material.emissive.setHex(0xfff1e0)
+          material.emissiveIntensity = 0.7
+        } else {
+          const base = material.userData.baseEmissive as THREE.Color | undefined
+          if (base) material.emissive.copy(base)
+          material.emissiveIntensity = (material.userData.baseI as number) ?? 0
+          if (material.userData.shield) {
+            const worn = 1 - enemy.hp / Math.max(1, enemy.maxHp)
+            material.emissive.setHex(HEX.carmine)
+            material.emissiveIntensity = 0.12 + worn * 1.25
+          }
+        }
       }
       if (enemy.spawnT <= 0 && enemy.state !== 'dead') {
         rig.visual.position.y = 0
-        rig.visual.position.z = enemy.hitFlash * 0.28
-        rig.visual.rotation.x = -enemy.hitFlash * 0.6
+        rig.visual.position.z = enemy.hitFlash * 0.18
       }
+      let clip: 'idle' | 'move' | 'run' | 'attack' | 'hit' | 'death' = 'idle'
+      if (enemy.state === 'dead') clip = 'death'
+      else if (flashing) clip = 'hit'
+      else if (enemy.state === 'windup' || enemy.state === 'lunge' || enemy.state === 'slam' || enemy.state === 'fire') clip = 'attack'
+      else if (enemy.state === 'chase' || enemy.state === 'approach') {
+        const speed = Math.hypot(enemy.vx, enemy.vz)
+        clip = speed > 3.4 ? 'run' : speed > 0.25 ? 'move' : 'idle'
+      }
+      rig.play(clip)
+      rig.mixer?.update(brain.dt)
     }
     if (enemy.kind === 'skitter' && enemy.state === 'windup' && enemy.glow && !flashing) {
       enemy.glow.emissiveIntensity = 1.5 + Math.sin(brain.time * 24) * 1.2
@@ -722,58 +745,14 @@ export class Horde {
     const dz = brain.pz - enemy.z
     enemy.bar.rotation.y = Math.atan2(dx, dz) - enemy.yaw
     enemy.syncBar()
-    const moving = enemy.state === 'chase' || enemy.state === 'lunge'
-    const rate = enemy.state === 'lunge' ? 14 : moving ? 8 : 2.2
-    for (const limb of enemy.limbs) {
-      if (limb.userData.arm) {
-        const side = limb.userData.arm as number
-        limb.rotation.z = side * (0.25 + Math.sin(brain.time * 0.8) * 0.14)
-        limb.rotation.x = Math.sin(brain.time * 0.9 + side) * 0.12
-        continue
-      }
-      const phase = (limb.userData.gait as number) ?? 0
-      const lift = Math.sin(brain.time * rate + phase)
-      const amp = enemy.kind === 'bulwark' ? 0.28 : 0.5
-      limb.rotation.x = ((limb.userData.baseX as number) ?? 0) + lift * amp
-      const knee = limb.children.find((child) => child.userData.knee)
-      if (knee) knee.rotation.x = Math.max(0, -lift) * 0.95
-    }
-    if (enemy.kind === 'caster') enemy.hover = Math.sin(brain.time * 2.1 + enemy.x) * 0.07
-    else if (enemy.kind === 'boss') enemy.hover = Math.sin(brain.time * 1.3) * 0.05
+    if (enemy.kind === 'boss') enemy.hover = Math.sin(brain.time * 1.3) * 0.04
     else enemy.hover = 0
-    if (rig?.robe && enemy.spawnT <= 0) {
-      const { attr, base } = rig.robe
-      const pos = attr.array as Float32Array
-      for (let i = 0; i < base.length; i += 3) {
-        const y = base[i + 1]
-        pos[i] = base[i] + Math.sin(brain.time * 2.1 + y * 3.2) * 0.028
-        pos[i + 1] = y
-        pos[i + 2] = base[i + 2] + Math.sin(brain.time * 1.6 + y * 2.4 + 1.2) * 0.02
-      }
-      attr.needsUpdate = true
-    }
-    if (rig?.wear) {
-      const worn = 1 - enemy.hp / Math.max(1, enemy.maxHp)
-      rig.wear.opacity = worn * 0.9
-      rig.wear.emissiveIntensity = 0.15 + worn
-    }
-    enemy.group.traverse((child) => {
-      if (child.userData.orbit) child.rotation.y = brain.time * 0.45
-      if (child.userData.spin) child.rotation.y = brain.time * 0.7
-      if (child.userData.hand) {
-        const hand = child.userData.hand as number
-        child.position.y = 1.15 + Math.sin(brain.time * 2.4 + hand) * 0.06
-      }
-      if (child.userData.mote != null) {
-        const shift = (brain.time * 0.32 + (child.userData.mote as number)) % 1
-        child.position.y = (child.userData.baseY as number) + shift * 0.85
-      }
-    })
-    if (enemy.kind === 'boss' && enemy.glow && enemy.hitFlash <= 0) {
-      const phase = enemy.hp / Math.max(1, enemy.maxHp)
-      const hot = phase < 0.5
-      enemy.glow.emissiveIntensity = hot ? 1.45 : 0.45
-      if (rig?.cracks) rig.cracks.visible = hot
+    if (enemy.kind === 'boss' && rig?.cracks && enemy.hitFlash <= 0) {
+      const hot = enemy.hp / Math.max(1, enemy.maxHp) < 0.5
+      const core = rig.cracks as THREE.Mesh
+      const material = core.material as THREE.MeshStandardMaterial
+      material.emissiveIntensity = hot ? 1.15 : 0.28
+      core.scale.setScalar(hot ? 1.2 : 0.85)
     }
   }
 }
