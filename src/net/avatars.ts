@@ -90,7 +90,7 @@ export class Avatars {
     }
     const model = cloneSkeleton(this.template!) as THREE.Object3D
     model.rotation.y = Math.PI
-    addVisor(model, ACCENTS[color] ?? ACCENTS[0])
+    tintVisor(model, ACCENTS[color] ?? ACCENTS[0])
     const root = new THREE.Group()
     root.name = `runner-${id}`
     root.add(model)
@@ -138,6 +138,22 @@ function gait(dx: number, dz: number, yaw: number, speed: number) {
   return 'Run'
 }
 
+function tintVisor(root: THREE.Object3D, accent: string) {
+  let found = false
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh
+    if (!mesh.isMesh || mesh.name !== 'Visor') return
+    found = true
+    const source = mesh.material as THREE.MeshStandardMaterial
+    const material = source.clone()
+    material.color.set(accent)
+    material.emissive.set(accent)
+    material.emissiveIntensity = 2.6
+    mesh.material = material
+  })
+  if (!found) addVisor(root, accent)
+}
+
 function addVisor(root: THREE.Object3D, accent: string) {
   const head = root.getObjectByName('head') ?? root.getObjectByName('Knight_Helmet')
   if (!head) return
@@ -175,7 +191,7 @@ function nameTag(name: string, accent: string) {
   const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false })
   const sprite = new THREE.Sprite(material)
   sprite.name = 'tag'
-  sprite.position.y = 1.98
+  sprite.position.y = 2.05
   sprite.scale.set(0.78, 0.2, 1)
   sprite.center.set(0.5, 0.5)
   return sprite

@@ -40,14 +40,9 @@ Clips used: Flying_Idle, Fast_Flying, Headbutt, HitReact, Death. The dragon is s
 
 ## Runners
 
-Remote players use the Knight from the KayKit Character Pack: Adventurers 1.0, recolored to the kiln-night palette (charcoal plate, bone trim, carmine cloth, chartreuse fittings). A per-player accent glows on the visor.
+Remote players are an original armored rifleman built in Blender for this game (`tools/blender/runner.py`, `public/models/fighter.glb`). Adult proportions, a closed helm with no face, and a rifle. Charcoal plate, bone trim, a carmine sash. Each runner’s accent glows in the visor.
 
-- **Model:** Knight, plus the one-handed sword
-- **Author:** Kay Lousberg
-- **Source:** https://kaylousberg.com and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
-- **License:** CC0 1.0 Universal
-
-Clips used: Idle, Running_A, Running_Strafe_Left, Running_Strafe_Right, 1H_Ranged_Shoot, Death_A. The figure is scaled to about 1.8 m. `scripts/build-runner.mjs` writes `public/models/fighter.glb`.
+Clips: Idle, Run, StrafeLeft, StrafeRight, Shoot, Death. The figure is about 1.8 m, roughly eight heads tall.
 
 ## Engine
 
