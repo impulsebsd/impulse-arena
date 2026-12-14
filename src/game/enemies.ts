@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { AABB, EnemyKind } from './types'
-import { circleBlocked, distPointSeg, raySphere, resolveCircle } from './collision'
+import { blockers, circleBlocked, distPointSeg, floorHeight, raySphere, resolveCircle } from './collision'
 import { HEX, yawTo } from './util'
 import { buildFigure, paintDetail, tickKiln, type Figure, type GlowMat } from './figures'
 
@@ -54,6 +54,7 @@ export class Enemy {
   deathT = 0
   limbs: THREE.Object3D[] = []
   hover = 0
+  floorY = 0
   rig: Figure | null = null
   readonly bar: THREE.Group
   private readonly barFill: THREE.Mesh
@@ -323,7 +324,7 @@ export class Horde {
     let best: { enemy: Enemy; t: number; weak: boolean; blocked: boolean } | null = null
     for (const enemy of this.pool) {
       if (!enemy.active || enemy.spawnT > 0 || enemy.state === 'dead') continue
-      const body = raySphere(ox, oy, oz, dx, dy, dz, enemy.x, enemy.centerY, enemy.z, enemy.radius)
+      const body = raySphere(ox, oy, oz, dx, dy, dz, enemy.x, enemy.centerY + enemy.floorY, enemy.z, enemy.radius)
       if (body > maxT) continue
       let weak = false
       if (enemy.kind === 'boss' || enemy.kind === 'caster') {
@@ -349,10 +350,12 @@ export class Horde {
       for (let j = i + 1; j < list.length; j++) separate(list[i], list[j])
     }
     for (const enemy of list) {
-      const resolved = resolveCircle(enemy.x, enemy.z, enemy.radius * 0.85, brain.boxes)
+      enemy.floorY = floorHeight(enemy.x, enemy.z, brain.boxes)
+      const resolved = resolveCircle(enemy.x, enemy.z, enemy.radius * 0.85, blockers(brain.boxes, enemy.floorY))
       enemy.x = resolved.x
       enemy.z = resolved.z
-      enemy.group.position.set(enemy.x, enemy.hover, enemy.z)
+      enemy.floorY = floorHeight(enemy.x, enemy.z, brain.boxes)
+      enemy.group.position.set(enemy.x, enemy.floorY + enemy.hover, enemy.z)
       enemy.group.rotation.y = enemy.yaw
       this.finishVisual(enemy, brain)
     }
@@ -780,13 +783,14 @@ function steer(enemy: Enemy, tx: number, tz: number, boxes: AABB[]) {
   dz /= len
   const radius = enemy.radius
   const ahead = 1.8
-  if (!circleBlocked(enemy.x + dx * ahead, enemy.z + dz * ahead, radius, boxes)) return { x: dx, z: dz }
+  const walls = blockers(boxes, floorHeight(enemy.x, enemy.z, boxes))
+  if (!circleBlocked(enemy.x + dx * ahead, enemy.z + dz * ahead, radius, walls)) return { x: dx, z: dz }
   for (const turn of [0.7, -0.7, 1.25, -1.25, 1.9, -1.9]) {
     const c = Math.cos(turn)
     const s = Math.sin(turn)
     const lx = dx * c - dz * s
     const lz = dx * s + dz * c
-    if (!circleBlocked(enemy.x + lx * ahead, enemy.z + lz * ahead, radius * 0.85, boxes)) return { x: lx, z: lz }
+    if (!circleBlocked(enemy.x + lx * ahead, enemy.z + lz * ahead, radius * 0.85, walls)) return { x: lx, z: lz }
   }
   return { x: dx * 0.35, z: dz * 0.35 }
 }

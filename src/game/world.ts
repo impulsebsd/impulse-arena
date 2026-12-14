@@ -138,6 +138,35 @@ export function buildWorld(id: MapId): World {
     group.add(light)
   }
 
+  const lamp = (x: number, y: number, z: number, color: number, intensity: number) => {
+    const light = new THREE.PointLight(color, intensity, 16, 2)
+    light.position.set(x, y, z)
+    group.add(light)
+  }
+  const arch = (x: number, z: number) => {
+    add(x - 2.2, 1.35, z, 0.7, 2.7, 0.7, walls)
+    add(x + 2.2, 0.85, z, 0.55, 1.7, 0.55, slag)
+    add(x, 2.55, z, 4.6, 0.32, 0.5, nickel)
+  }
+  const keep = (x: number, z: number, yaw: number, glow: number) => {
+    stair(x, z, yaw, 3, 2.5)
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    const dx = x + fx * 4.4
+    const dz = z + fz * 4.4
+    add(dx, 1.04, dz, 4.6, 0.2, 3.8, nickel)
+    add(dx - 1.6, 0.52, dz - 1.2, 0.45, 1.04, 0.45, walls)
+    add(dx + 1.6, 0.52, dz + 1.2, 0.45, 1.04, 0.45, walls)
+    const mouth = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.75, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xff6a3c, emissive: glow, emissiveIntensity: 0.85, roughness: 0.35 }),
+    )
+    mouth.position.set(dx - fx * 1.8, 1.7, dz - fz * 1.8)
+    mouth.rotation.y = yaw
+    group.add(mouth)
+    lamp(dx, 2.4, dz, glow, glow === 0xd6f25c ? 10 : 18)
+  }
+
   const stair = (x: number, z: number, yaw: number, count: number, width: number) => {
     const rise = 0.38
     const tread = 0.9
@@ -174,6 +203,24 @@ export function buildWorld(id: MapId): World {
     rockCluster(group, boxes, 0, 16, 1.3)
     rockCluster(group, boxes, -16, -16, 1.5)
     seal(group, 0, 6, 2.4)
+    keep(-18, -8, 0, 0xff5a32)
+    keep(12, 14, Math.PI, 0xd6f25c)
+    add(0, 1.04, 4, 12, 0.18, 2.2, nickel)
+    add(-4.5, 0.52, 4, 0.4, 1.04, 0.4, walls)
+    add(4.5, 0.52, 4, 0.4, 1.04, 0.4, walls)
+    add(18, 0.42, 0, 0.4, 0.84, 12, walls)
+    add(21, 0.42, 0, 0.4, 0.84, 12, walls)
+    lamp(19.5, 0.7, 0, 0xff2e24, 14)
+    for (let x = -21; x <= 21; x += 7) {
+      for (let z = -21; z <= 21; z += 7) {
+        if (Math.abs(x) < 4) continue
+        if (Math.abs(x) > 16 && Math.abs(z) > 16) continue
+        const n = Math.abs(x * 3 + z)
+        if (n % 14 < 3) arch(x, z)
+        else if (n % 2 === 0) add(x, 1.15, z, 3.4, 2.3, 0.85, walls)
+        else add(x, 0.75, z, 2.4, 1.5, 2.6, nickel)
+      }
+    }
     forge(-18, 4)
     forge(18, -6)
     forge(0, -20, 1.6)
@@ -229,6 +276,17 @@ export function buildWorld(id: MapId): World {
     rockCluster(group, boxes, 10, -7, 1.5)
     rockCluster(group, boxes, 28, 6, 1.3)
     seal(group, 0, 0, 2.1)
+    keep(-20, -6, Math.PI / 2, 0xff5a32)
+    keep(18, 6, -Math.PI / 2, 0xd6f25c)
+    add(0, 1.04, 0, 2.4, 0.18, 8, nickel)
+    for (let x = -30; x <= 30; x += 10) {
+      arch(x, x % 20 === 0 ? 7 : -7)
+      if (Math.abs(x) > 4) add(x, 0.55, 0, 2.2, 1.1, 0.5, nickel)
+    }
+    add(-24, 0.4, 8, 10, 0.8, 0.4, walls)
+    add(-24, 0.4, 11, 10, 0.8, 0.4, walls)
+    lamp(-24, 0.7, 9.5, 0xff2e24, 12)
+    lamp(24, 2.2, 0, 0xd6f25c, 8)
     add(0, 5.2, 0, 80, 0.28, 30, standard('ceiling', 0x241c1a, 0.9, 0.05), false)
     forge(34, 0, 1.6)
     forge(-34, 0, 1.6)
@@ -294,6 +352,19 @@ export function buildWorld(id: MapId): World {
   rockCluster(group, boxes, 6, -24, 1.4)
   rockCluster(group, boxes, -8, 24, 1.3)
   seal(group, -4, -2, 2.2)
+  keep(4, -16, 0, 0xff5a32)
+  keep(-6, 8, Math.PI, 0xd6f25c)
+  add(8, 1.04, -4, 8, 0.18, 2.2, nickel)
+  add(0, 0.42, -20, 16, 0.8, 0.4, walls)
+  add(0, 0.42, -23, 16, 0.8, 0.4, walls)
+  lamp(0, 0.7, -21.5, 0xff2e24, 14)
+  for (let x = -22; x <= 22; x += 11) {
+    for (let z = -18; z <= 18; z += 12) {
+      if (Math.abs(x) < 6 && Math.abs(z) < 6) continue
+      if ((x + z) % 22 === 0) arch(x, z)
+      else add(x, 0.6, z, 2.2, 1.2, 0.5, nickel)
+    }
+  }
   forge(0, 0, 1.7)
   const player = { x: -24, z: -24, yaw: yawTo(-24, -24, 0, 0) }
   pad(group, trim, player.x, player.z)

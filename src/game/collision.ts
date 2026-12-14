@@ -122,6 +122,20 @@ export function resolveCircle(x: number, z: number, radius: number, boxes: AABB[
   return { x: nx, z: nz }
 }
 
+export function floorHeight(x: number, z: number, boxes: AABB[]): number {
+  let y = 0
+  for (const box of boxes) {
+    if (x < box.minX || x > box.maxX || z < box.minZ || z > box.maxZ) continue
+    const thick = box.maxY - box.minY
+    if (box.maxY > y && box.maxY <= 2.4 && (box.minY <= 0.08 || thick < 0.7)) y = box.maxY
+  }
+  return y
+}
+
+export function blockers(boxes: AABB[], floorY: number): AABB[] {
+  return boxes.filter((box) => box.maxY > floorY + 0.5 && box.minY < floorY + 1.5)
+}
+
 export function circleBlocked(x: number, z: number, radius: number, boxes: AABB[]): boolean {
   for (const b of boxes) {
     const cx = clamp(x, b.minX, b.maxX)
