@@ -47,7 +47,7 @@ Remote players use Quaternius’s Swat from Ultimate Modular Characters, recolor
 - **Source:** https://quaternius.com/packs/ultimatemodularcharacters.html
 - **License:** CC0 1.0 Universal
 
-The sidearm that shipped on the rig is hidden. The rifle is the Rifle from Quaternius’s Sci-Fi Gun pack (https://quaternius.com/packs/scifigun.html, also CC0), skinned to the right hand bone. Charcoal plate, bone cloth, carmine on the mask and the belt. The visor is its own mesh so each runner’s accent glows there.
+The sidearm that shipped on the rig is hidden. The rifle is the Rifle from Quaternius’s Sci-Fi Gun pack (https://quaternius.com/packs/scifigun.html, also CC0), skinned to the right hand bone. Charcoal plate covers the suit. Bone is only the knee pads and gloves. Carmine is the mask and the belt. The visor is its own mesh so each runner’s accent glows there.
 
 Clips kept from the pack: Idle (Idle_Gun), Run, StrafeLeft (Run_Left), StrafeRight (Run_Right), Shoot (Gun_Shoot), Death. The figure is about 1.85 m.
 
