@@ -127,6 +127,7 @@ export class NetBridge {
           this.host.player.yaw = yaw
           this.host.player.pitch = pitch
         },
+        foes: () => (this.world?.enemies ?? []).filter((enemy) => enemy.hp > 0).map((enemy) => ({ x: enemy.x, y: enemy.y, z: enemy.z })),
       }
     }
   }
@@ -269,6 +270,7 @@ export class NetBridge {
     const z = self?.z ?? 0
     const yaw = self?.yaw ?? 0
     this.pawn = makePawn(x, z, yaw)
+    this.pawn.y = self?.y ?? 0
     this.pending = []
     this.seq = 1
     this.acc = 0
@@ -321,6 +323,7 @@ export class NetBridge {
         },
         layoutOf(this.world?.map ?? this.host.map()).boxes,
         TICK_DT,
+        layoutOf(this.world?.map ?? this.host.map()).pits,
       )
       if (frame.fire && (this.you?.mag ?? 1) > 0) this.host.tracer(weapon.id)
     }
@@ -364,7 +367,8 @@ export class NetBridge {
       this.pawn.vx = server.vx
       this.pawn.vy = server.vy
       this.pawn.vz = server.vz
-      const boxes = layoutOf(this.world?.map ?? 'crucible').boxes
+      const layout = layoutOf(this.world?.map ?? 'crucible')
+      const boxes = layout.boxes
       for (const frame of this.pending) {
         if (frame.seq <= server.ack) continue
         stepPawn(
@@ -380,6 +384,7 @@ export class NetBridge {
           },
           boxes,
           TICK_DT,
+          layout.pits,
         )
       }
     }
@@ -463,11 +468,12 @@ export class NetBridge {
         this.actors.set(enemy.id, actor)
       }
       actor.x += (enemy.x - actor.x) * 0.45
+      actor.y += (enemy.y - actor.y) * 0.45
       actor.z += (enemy.z - actor.z) * 0.45
       actor.yaw = enemy.yaw
       actor.hp = enemy.hp
       actor.maxHp = enemy.maxHp
-      actor.group.position.set(actor.x, 0, actor.z)
+      actor.group.position.set(actor.x, actor.y, actor.z)
       actor.group.rotation.y = actor.yaw
       actor.group.visible = true
       const clip = enemy.state === 4 ? 'death' : enemy.state === 2 || enemy.state === 3 ? 'attack' : enemy.state === 1 ? 'run' : 'idle'

@@ -62,6 +62,7 @@ export interface EnemySnap {
   kind: number
   state: number
   x: number
+  y: number
   z: number
   yaw: number
   hp: number
@@ -402,6 +403,7 @@ export function encodeWorld(msg: WorldSnap): Uint8Array {
     w.u8(enemy.kind)
     w.u8(enemy.state)
     w.i16(qcm(enemy.x))
+    w.i16(qcm(enemy.y))
     w.i16(qcm(enemy.z))
     w.u16(quantYaw(enemy.yaw))
     w.u16(Math.max(0, Math.round(enemy.hp)))
@@ -562,6 +564,7 @@ export function decodeServer(data: ArrayBuffer | ArrayBufferView): ServerMsg | n
         kind: r.u8(),
         state: r.u8(),
         x: ucm(r.i16()),
+        y: ucm(r.i16()),
         z: ucm(r.i16()),
         yaw: dequantYaw(r.u16()),
         hp: r.u16(),

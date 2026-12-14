@@ -11,6 +11,7 @@ export interface SpawnPoint {
 export interface World {
   group: THREE.Group
   boxes: AABB[]
+  pits: { minX: number; maxX: number; minZ: number; maxZ: number; y: number }[]
   spawns: SpawnPoint[]
   player: { x: number; z: number; yaw: number }
   pickups: { kind: PickupKind; x: number; z: number }[]
@@ -70,6 +71,7 @@ function coverMat() {
 export function buildWorld(id: MapId): World {
   const group = new THREE.Group()
   const boxes: AABB[] = []
+  const pits: World['pits'] = []
   const forges: THREE.MeshStandardMaterial[] = []
   const walls = wallMat()
   const trim = standard('trim', HEX.bone, 0.4, 0.28, HEX.bone, 0.22)
@@ -138,109 +140,275 @@ export function buildWorld(id: MapId): World {
     group.add(light)
   }
 
-  if (id === 'crucible') {
-    const half = 14.5
-    perimeter(half, half, 3.7)
-    const corner = 6.5
-    const c = 11.15
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) add(sx * c, 1.85, sz * c, corner, 3.7, corner, slag)
+  const lamp = (x: number, y: number, z: number, color: number, intensity: number) => {
+    const light = new THREE.PointLight(color, intensity, 16, 2)
+    light.position.set(x, y, z)
+    group.add(light)
+  }
+  const arch = (x: number, z: number) => {
+    add(x - 2.2, 1.35, z, 0.7, 2.7, 0.7, walls)
+    add(x + 2.2, 0.85, z, 0.55, 1.7, 0.55, slag)
+    add(x, 2.55, z, 4.6, 0.32, 0.5, nickel)
+  }
+  const deckTop = 3.42
+  const deck = (x: number, z: number, gap: 'n' | 's' | 'e' | 'w', bridge?: 'e' | 'w') => {
+    add(x, deckTop - 0.12, z, 6.4, 0.24, 5.6, nickel)
+    const rail = (rx: number, rz: number, sx: number, sy: number, sz: number) => add(rx, deckTop + 0.42, rz, sx, 0.84, sz, slag)
+    if (gap !== 'n') rail(x, z - 2.6, 6.2, 0.84, 0.16)
+    else {
+      rail(x - 2.2, z - 2.6, 1.8, 0.84, 0.16)
+      rail(x + 2.2, z - 2.6, 1.8, 0.84, 0.16)
     }
-    add(0, 1.65, 0, 2.5, 3.3, 2.5, walls)
-    let propIndex = 0
+    if (gap !== 's') rail(x, z + 2.6, 6.2, 0.84, 0.16)
+    else {
+      rail(x - 2.2, z + 2.6, 1.8, 0.84, 0.16)
+      rail(x + 2.2, z + 2.6, 1.8, 0.84, 0.16)
+    }
+    const side = (which: 'e' | 'w', cx: number) => {
+      if (gap === which) return
+      if (bridge === which) {
+        rail(cx, z - 1.9, 0.16, 0.84, 1.4)
+        rail(cx, z + 1.9, 0.16, 0.84, 1.4)
+        return
+      }
+      rail(cx, z, 0.16, 0.84, 5.2)
+    }
+    side('w', x - 3.1)
+    side('e', x + 3.1)
+  }
+  const furnace = (x: number, z: number) => {
+    add(x, 2.5, z, 7.2, 5, 5.4, walls)
+    add(x, 5.8, z - 0.6, 1.1, 2.4, 1.1, slag)
+    add(x + 1.6, 5.4, z + 0.8, 0.8, 1.6, 0.8, slag)
+    const mouth = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.7, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0xff6a3c, emissive: 0xff4a1a, emissiveIntensity: 1.4, roughness: 0.3 }),
+    )
+    mouth.position.set(x, 1.7, z + 2.8)
+    group.add(mouth)
+    lamp(x, 2.2, z + 3.2, 0xff6a3c, 22)
+  }
+  const gate = (x: number, z: number) => {
+    add(x, 3.3, z - 2.4, 1.2, 6.6, 1.2, slag)
+    add(x, 3.1, z + 2.4, 1.1, 6.2, 1.1, slag)
+    add(x, 6.1, z - 0.4, 1.5, 0.7, 4.2, nickel)
+    add(x + 1.4, 1.1, z + 2.8, 1.6, 0.7, 1.2, slag)
+  }
+  const chimneys = (x: number, z: number) => {
+    const heights = [6.4, 8.2, 5.2, 7.1]
+    const spots: [number, number][] = [[0, 0], [1.5, 0.8], [-1.2, 1.1], [0.4, -1.3]]
+    heights.forEach((h, i) => {
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.5, h, 8), slag)
+      stack.position.set(x + spots[i][0], h / 2, z + spots[i][1])
+      stack.castShadow = true
+      group.add(stack)
+      boxes.push({ minX: x + spots[i][0] - 0.5, maxX: x + spots[i][0] + 0.5, minY: 0, maxY: h, minZ: z + spots[i][1] - 0.5, maxZ: z + spots[i][1] + 0.5 })
+    })
+  }
+  const trench = (x: number, z: number, len: number) => {
+    const floorY = -1.7
+    pits.push({ minX: x - 2.4, maxX: x + 2.4, minZ: z - len / 2, maxZ: z + len / 2, y: floorY })
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, len), iron)
+    slab.position.set(x, floorY - 0.08, z)
+    slab.receiveShadow = true
+    group.add(slab)
+    add(x - 2.7, -0.55, z, 0.4, 2.3, len, walls)
+    add(x + 2.7, -0.55, z, 0.4, 2.3, len, walls)
+    const steps = 8
+    const rise = -floorY / steps
+    const tread = 0.95
+    for (let i = 0; i < steps; i++) {
+      const top = floorY + rise * (i + 1)
+      const sz = z - len / 2 + tread * (steps - i)
+      add(x, (floorY + top) / 2, sz, 2.2, top - floorY, tread, nickel)
+    }
+    lamp(x, -0.4, z, 0xff6a3c, 8)
+  }
+
+  const stair = (x: number, z: number, yaw: number, count: number, width: number, rise = 0.38, tread = 0.9) => {
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    for (let i = 0; i < count; i++) {
+      const h = rise * (i + 1)
+      const alongX = Math.abs(fx) > Math.abs(fz)
+      add(x + fx * tread * i, h / 2, z + fz * tread * i, alongX ? tread : width, h, alongX ? width : tread, nickel)
+    }
+  }
+
+  if (id === 'crucible') {
+    const half = 27
+    perimeter(half, half, 4.2)
+    const corner = 8
+    const c = 21
     for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        placeProp(sx * 5.5, 0.42, sz * 5.2, 1.9, 0.84, 1.9, propIndex % 2 === 0 ? 'crate' : 'slag', boxes, group)
-        propIndex += 1
+      for (const sz of [-1, 1]) add(sx * c, 2.1, sz * c, corner, 4.2, corner, slag)
+    }
+    add(0, 2.1, 0, 3.2, 4.2, 3.2, walls)
+    add(-5.2, 1.6, -10, 3.4, 3.2, 7, walls)
+    add(5.2, 1.6, -10, 3.4, 3.2, 7, walls)
+    stair(-10, -20.7, 0, 14, 2.4, 3.42 / 14, 1.05)
+    stair(10, -20.7, 0, 14, 2.4, 3.42 / 14, 1.05)
+    deck(-10, -4, 'n', 'e')
+    deck(10, -4, 'n', 'w')
+    add(0, deckTop - 0.12, -4, 14, 0.24, 2.2, nickel)
+    add(0, deckTop + 0.42, -5, 13.4, 0.84, 0.14, slag)
+    add(0, deckTop + 0.42, -3, 13.4, 0.84, 0.14, slag)
+    add(0, 1.55, -4, 0.5, 3.1, 0.5, slag)
+    furnace(0, -20)
+    gate(18, 8)
+    chimneys(-18, 12)
+    trench(0, 12, 14)
+    add(-7, 0.45, 8, 4.8, 0.9, 0.4, walls)
+    add(8, 1.7, 16, 0.45, 3.4, 2.4, slag)
+    add(-16, 0.7, 8, 1.5, 1.4, 1.5, nickel)
+    add(-16, 1.75, 8, 0.8, 0.7, 0.8, nickel)
+    placeProp(-10, 0.45, 8, 2.2, 0.9, 2.2, 'crate', boxes, group)
+    placeProp(10, 0.5, 9, 2.4, 1, 1.8, 'slag', boxes, group)
+    placeProp(-4, 0.42, 14, 2.6, 0.84, 1.6, 'crate', boxes, group)
+    placeProp(5, 0.48, -16, 2.2, 0.96, 2.4, 'slag', boxes, group)
+    placeProp(14, 1.2, 2, 1.5, 2.4, 1.5, 'kiln', boxes, group)
+    placeProp(-15, 1.2, -3, 1.5, 2.4, 1.5, 'kiln', boxes, group)
+    placeProp(2, 1.15, 18, 1.6, 2.3, 1.4, 'kiln', boxes, group)
+    rockCluster(group, boxes, -18, 12, 1.6)
+    rockCluster(group, boxes, 18, -14, 1.8)
+    rockCluster(group, boxes, 0, 16, 1.3)
+    rockCluster(group, boxes, -16, -16, 1.5)
+    seal(group, 0, 6, 2.4)
+    add(0, 1.04, 4, 12, 0.18, 2.2, nickel)
+    add(-4.5, 0.52, 4, 0.4, 1.04, 0.4, walls)
+    add(4.5, 0.52, 4, 0.4, 1.04, 0.4, walls)
+    add(18, 0.42, 0, 0.4, 0.84, 12, walls)
+    add(21, 0.42, 0, 0.4, 0.84, 12, walls)
+    lamp(19.5, 0.7, 0, 0xff2e24, 14)
+    for (let x = -21; x <= 21; x += 7) {
+      for (let z = -21; z <= 21; z += 7) {
+        if (Math.abs(x) < 4) continue
+        if (Math.abs(x) > 16 && Math.abs(z) > 16) continue
+        const n = Math.abs(x * 3 + z)
+        if (n % 14 < 3) arch(x, z)
+        else if (n % 2 === 0) add(x, 1.15, z, 3.4, 2.3, 0.85, walls)
+        else add(x, 0.75, z, 2.4, 1.5, 2.6, nickel)
       }
     }
-    placeProp(7.4, 1.15, -1.1, 1.35, 2.3, 1.35, 'kiln', boxes, group)
-    placeProp(-7.3, 1.15, 1.5, 1.35, 2.3, 1.35, 'kiln', boxes, group)
-    forge(-9.2, 2.6)
-    forge(9.2, -2.6)
-    const player = { x: 0, z: 12.4, yaw: yawTo(0, 12.4, 0, 0) }
+    forge(-18, 4)
+    forge(18, -6)
+    forge(0, -20, 1.6)
+    const player = { x: 0, z: 22, yaw: yawTo(0, 22, 0, 0) }
     pad(group, trim, player.x, player.z)
     return {
       group,
       boxes,
+      pits,
       player,
       spawns: [
-        { x: 0, z: -11.1 },
-        { x: -11.1, z: 0 },
-        { x: 11.1, z: 0 },
-        { x: -6.4, z: -6.4 },
-        { x: 6.4, z: -6.4 },
-        { x: -6.4, z: 6.2 },
-        { x: 6.4, z: 6.2 },
+        { x: 0, z: -22 },
+        { x: -22, z: 0 },
+        { x: 22, z: 0 },
+        { x: -16, z: -16 },
+        { x: 16, z: -16 },
+        { x: -16, z: 14 },
+        { x: 16, z: 14 },
+        { x: 0, z: 10 },
+        { x: -8, z: -4 },
+        { x: 8, z: 4 },
+        { x: 20, z: -20 },
+        { x: -20, z: 18 },
       ],
       pickups: [
-        { kind: 'health', x: -3.4, z: 2.2 },
-        { kind: 'ammo', x: 3.4, z: 2.2 },
+        { kind: 'health', x: -6, z: 16 },
+        { kind: 'ammo', x: 6, z: 16 },
       ],
-      orbit: 9,
-      orbitHeight: 11,
-      fog: 0.016,
-      inner: { minX: -13.6, maxX: 13.6, minY: 0, maxY: 4, minZ: -13.6, maxZ: 13.6 },
+      orbit: 22,
+      orbitHeight: 16,
+      fog: 0.02,
+      inner: { minX: -26, maxX: 26, minY: 0, maxY: 5, minZ: -26, maxZ: 26 },
       forges,
     }
   }
 
   if (id === 'flue') {
-    const halfX = 21
-    const halfZ = 8.2
-    perimeter(halfX, halfZ, 4.4)
-    for (const x of [-14, -6, 2, 10]) {
-      add(x, 2.2, 5.25, 1.15, 4.4, 1.15, iron)
-      add(x, 2.2, -5.25, 1.15, 4.4, 1.15, iron)
+    const halfX = 40
+    const halfZ = 15
+    perimeter(halfX, halfZ, 4.6)
+    for (const x of [-30, -18, -6, 6, 18, 30]) {
+      add(x, 2.3, 11.2, 1.2, 4.6, 1.2, iron)
+      add(x, 2.3, -11.2, 1.2, 4.6, 1.2, iron)
     }
-    add(-2, 0.4, 0, 1.7, 0.8, 1.7, nickel)
-    add(8.2, 0.45, 1.1, 2.1, 0.9, 1.25, slag)
-    add(-9.2, 0.4, -1.1, 1.5, 0.8, 2.3, nickel)
-    add(0, 5.05, 0, 42, 0.3, 16.2, standard('ceiling', 0x241c1a, 0.9, 0.05), false)
-    forge(18.4, 0, 1.5)
-    forge(-18.4, 0, 1.5)
-    const player = { x: -17.2, z: 0, yaw: yawTo(-17.2, 0, 0, 0) }
+    add(-4.2, 1.7, 0, 2.4, 3.4, 7, iron)
+    add(4.2, 1.7, 0, 2.4, 3.4, 7, iron)
+    stair(-22, 6, 0, 3, 4)
+    stair(16, -8, Math.PI, 3, 3.2)
+    placeProp(-12, 0.45, 2, 2.2, 0.9, 1.6, 'crate', boxes, group)
+    placeProp(12, 0.5, -2.2, 2.4, 1, 1.4, 'slag', boxes, group)
+    placeProp(24, 1.15, 3, 1.5, 2.3, 1.4, 'kiln', boxes, group)
+    placeProp(-26, 1.15, -3, 1.5, 2.3, 1.4, 'kiln', boxes, group)
+    rockCluster(group, boxes, -8, 8, 1.4)
+    rockCluster(group, boxes, 10, -7, 1.5)
+    rockCluster(group, boxes, 28, 6, 1.3)
+    seal(group, 0, 0, 2.1)
+    stair(-25.2, -1, Math.PI / 2, 14, 2.2, 3.42 / 14, 1.05)
+    deck(-8, -1, 'w')
+    furnace(16, 0)
+    gate(-28, 8)
+    add(0, 1.04, 0, 2.4, 0.18, 8, nickel)
+    for (let x = -30; x <= 30; x += 10) {
+      arch(x, x % 20 === 0 ? 7 : -7)
+      if (Math.abs(x) > 4) add(x, 0.55, 0, 2.2, 1.1, 0.5, nickel)
+    }
+    add(-24, 0.4, 8, 10, 0.8, 0.4, walls)
+    add(-24, 0.4, 11, 10, 0.8, 0.4, walls)
+    lamp(-24, 0.7, 9.5, 0xff2e24, 12)
+    lamp(24, 2.2, 0, 0xd6f25c, 8)
+    add(0, 5.2, 0, 80, 0.28, 30, standard('ceiling', 0x241c1a, 0.9, 0.05), false)
+    forge(34, 0, 1.6)
+    forge(-34, 0, 1.6)
+    const player = { x: -32, z: 0, yaw: yawTo(-32, 0, 0, 0) }
     pad(group, trim, player.x, player.z)
     return {
       group,
       boxes,
+      pits,
       player,
       spawns: [
-        { x: 16.2, z: 0 },
-        { x: 16.2, z: 4.2 },
-        { x: 16.2, z: -4.2 },
-        { x: 6.5, z: -6.3 },
-        { x: 6.5, z: 6.3 },
-        { x: -1, z: 6.3 },
-        { x: -1, z: -6.3 },
-        { x: 12.5, z: 0 },
+        { x: 32, z: 0 },
+        { x: 32, z: 8 },
+        { x: 32, z: -8 },
+        { x: 14, z: -10 },
+        { x: 14, z: 10 },
+        { x: -6, z: 10 },
+        { x: -6, z: -10 },
+        { x: 22, z: 0 },
+        { x: 0, z: 8 },
+        { x: -18, z: -8 },
+        { x: -18, z: 8 },
       ],
       pickups: [
-        { kind: 'health', x: -13.5, z: 3.1 },
-        { kind: 'ammo', x: -13.5, z: -3.1 },
+        { kind: 'health', x: -24, z: 6 },
+        { kind: 'ammo', x: -24, z: -6 },
       ],
-      orbit: 14,
-      orbitHeight: 8,
-      fog: 0.015,
-      inner: { minX: -20, maxX: 20, minY: 0, maxY: 4.2, minZ: -7.2, maxZ: 7.2 },
+      orbit: 28,
+      orbitHeight: 10,
+      fog: 0.02,
+      inner: { minX: -39, maxX: 39, minY: 0, maxY: 4.4, minZ: -14, maxZ: 14 },
       forges,
     }
   }
 
-  const half = 17.5
-  perimeter(half, half, 3.2)
+  const half = 32
+  perimeter(half, half, 3.6)
   const props: [number, number, number, number, number][] = [
-    [-6, 0.5, -4, 2.4, 1.6],
-    [5.5, 0.42, 4.2, 2.8, 2.4],
-    [-1.5, 0.52, 8, 3.4, 1.3],
-    [11, 1.15, -7, 1.7, 1.7],
-    [-11, 0.4, 5, 2.2, 2.6],
-    [2.2, 0.75, -5.5, 1.5, 3.2],
-    [-5, 0.45, -11, 4, 1.2],
-    [12, 1.05, 9, 2, 2],
-    [-13, 0.6, -6, 1.4, 1.4],
-    [0.2, 0.67, -3.5, 0.55, 2.4],
-    [0.2, 0.67, 3.6, 0.55, 2.4],
+    [-12, 0.5, -8, 2.6, 1.8],
+    [11, 0.42, 8, 3, 2.6],
+    [-3, 0.52, 16, 3.6, 1.4],
+    [20, 1.15, -14, 1.8, 1.8],
+    [-22, 0.4, 10, 2.4, 2.8],
+    [4, 0.75, -12, 1.6, 3.4],
+    [-10, 0.45, -22, 4.2, 1.4],
+    [22, 1.05, 16, 2.1, 2.1],
+    [-24, 0.6, -12, 1.6, 1.6],
+    [8, 1.2, 4, 1.5, 1.5],
+    [-16, 1.15, 18, 1.6, 1.5],
+    [0, 0.5, -6, 2.2, 1.4],
   ]
   props.forEach((prop, index) => {
     const [x, y, z, w, d] = prop
@@ -248,31 +416,59 @@ export function buildWorld(id: MapId): World {
     const kind = h > 1.6 ? 'kiln' : index % 2 === 0 ? 'crate' : 'slag'
     placeProp(x, y, z, w, h, d, kind, boxes, group)
   })
-  forge(0, 0, 1.55)
-  const player = { x: -13.4, z: -12.4, yaw: yawTo(-13.4, -12.4, 0, 0) }
+  stair(6, 18, Math.PI, 4, 3.6)
+  stair(-18, -4, Math.PI / 2, 3, 2.8)
+  add(-6, 1.5, 6, 8, 3, 1.3, walls)
+  add(14, 1.5, -4, 1.3, 3, 9, walls)
+  rockCluster(group, boxes, 24, -22, 1.7)
+  rockCluster(group, boxes, -26, 20, 1.6)
+  rockCluster(group, boxes, 6, -24, 1.4)
+  rockCluster(group, boxes, -8, 24, 1.3)
+  seal(group, -4, -2, 2.2)
+  stair(8, -13.7, 0, 14, 2.2, 3.42 / 14, 1.05)
+  deck(8, 3, 'n')
+  furnace(-16, 10)
+  chimneys(16, -16)
+  add(8, 1.04, -4, 8, 0.18, 2.2, nickel)
+  add(0, 0.42, -20, 16, 0.8, 0.4, walls)
+  add(0, 0.42, -23, 16, 0.8, 0.4, walls)
+  lamp(0, 0.7, -21.5, 0xff2e24, 14)
+  for (let x = -22; x <= 22; x += 11) {
+    for (let z = -18; z <= 18; z += 12) {
+      if (Math.abs(x) < 6 && Math.abs(z) < 6) continue
+      if ((x + z) % 22 === 0) arch(x, z)
+      else add(x, 0.6, z, 2.2, 1.2, 0.5, nickel)
+    }
+  }
+  forge(0, 0, 1.7)
+  const player = { x: -24, z: -24, yaw: yawTo(-24, -24, 0, 0) }
   pad(group, trim, player.x, player.z)
   return {
     group,
     boxes,
+    pits,
     player,
     spawns: [
-      { x: 0, z: 14 },
-      { x: 0, z: -14.2 },
-      { x: 14, z: 0 },
-      { x: -14, z: 2 },
-      { x: 12, z: 12.2 },
-      { x: -12, z: 12 },
-      { x: 12.2, z: -12 },
-      { x: -8, z: -8 },
+      { x: 0, z: 26 },
+      { x: 0, z: -26 },
+      { x: 26, z: 0 },
+      { x: -26, z: 4 },
+      { x: 22, z: 22 },
+      { x: -22, z: 22 },
+      { x: 22, z: -22 },
+      { x: -16, z: -16 },
+      { x: 10, z: 12 },
+      { x: -10, z: 8 },
+      { x: 16, z: -8 },
     ],
     pickups: [
-      { kind: 'health', x: 4.2, z: -12.2 },
-      { kind: 'ammo', x: -8.2, z: 11.4 },
+      { kind: 'health', x: 8, z: -22 },
+      { kind: 'ammo', x: -14, z: 20 },
     ],
-    orbit: 13,
-    orbitHeight: 9,
-    fog: 0.014,
-    inner: { minX: -16.4, maxX: 16.4, minY: 0, maxY: 4, minZ: -16.4, maxZ: 16.4 },
+    orbit: 26,
+    orbitHeight: 14,
+    fog: 0.02,
+    inner: { minX: -31, maxX: 31, minY: 0, maxY: 4.2, minZ: -31, maxZ: 31 },
     forges,
   }
 }
@@ -406,6 +602,56 @@ function furnish(group: THREE.Group, halfX: number, halfZ: number, height: numbe
   coals.scale.y = 0.45
   coals.position.set(-halfX + 0.7, 0.28, halfZ * 0.3)
   group.add(bowl, coals)
+}
+
+function seal(group: THREE.Group, x: number, z: number, radius: number) {
+  const bone = standard('seal', HEX.bone, 0.42, 0.2, HEX.bone, 0.08)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.72, radius, 8), bone)
+  ring.rotation.x = -Math.PI / 2
+  ring.position.set(x, 0.03, z)
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.7, 0.02, 0.06), bone)
+  spoke.position.set(x, 0.035, z)
+  const spoke2 = spoke.clone()
+  spoke2.rotation.y = Math.PI / 4
+  const spoke3 = spoke.clone()
+  spoke3.rotation.y = Math.PI / 2
+  const spoke4 = spoke.clone()
+  spoke4.rotation.y = Math.PI / 4 + Math.PI / 2
+  group.add(ring, spoke, spoke2, spoke3, spoke4)
+}
+
+function rockCluster(group: THREE.Group, boxes: AABB[], x: number, z: number, scale: number) {
+  const mat = standard('outcrop', 0x3a2822, 0.94, 0.04)
+  const geo = geos.get('rock') ?? new THREE.DodecahedronGeometry(1, 0)
+  geos.set('rock', geo)
+  const count = 5
+  const mesh = new THREE.InstancedMesh(geo, mat, count)
+  mesh.castShadow = false
+  mesh.receiveShadow = true
+  const dummy = new THREE.Object3D()
+  const offsets: [number, number, number][] = [
+    [0, 0.55, 0],
+    [-0.7, 0.32, 0.25],
+    [0.62, 0.28, -0.3],
+    [0.15, 0.85, 0.2],
+    [-0.2, 0.4, -0.55],
+  ]
+  offsets.forEach((offset, index) => {
+    dummy.position.set(x + offset[0] * scale, offset[1] * scale, z + offset[2] * scale)
+    dummy.scale.setScalar(scale * (0.35 + (index % 3) * 0.12))
+    dummy.rotation.set(index * 0.6, index * 0.4, 0.2)
+    dummy.updateMatrix()
+    mesh.setMatrixAt(index, dummy.matrix)
+  })
+  group.add(mesh)
+  boxes.push({
+    minX: x - scale * 0.7,
+    maxX: x + scale * 0.7,
+    minY: 0,
+    maxY: scale * 0.9,
+    minZ: z - scale * 0.7,
+    maxZ: z + scale * 0.7,
+  })
 }
 
 function pad(group: THREE.Group, material: THREE.Material, x: number, z: number) {

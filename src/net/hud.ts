@@ -86,8 +86,9 @@ export class NetHud {
       .map((player) => {
         const name = names.get(player.id) ?? 'Runner'
         const accent = ACCENTS[player.color] ?? ACCENTS[0]
-        const extra = world.mode === 'coop' ? `${player.revives} revives` : `${player.deaths} deaths`
-        return `<li><b style="color:${accent}">${escapeHtml(name)}</b><span>${player.kills} kills</span><span>${extra}</span><span>${player.damage} dmg</span></li>`
+        const kills = countWord(player.kills, 'kill', 'kills')
+        const extra = world.mode === 'coop' ? countWord(player.revives, 'revive', 'revives') : countWord(player.deaths, 'death', 'deaths')
+        return `<li><b style="color:${accent}">${escapeHtml(name)}</b><span>${kills}</span><span>${extra}</span><span>${player.damage} dmg</span></li>`
       })
       .join('')
     this.board.innerHTML = `
@@ -138,6 +139,10 @@ export function downedFlag(flags: number) {
 
 export function deadFlag(flags: number) {
   return (flags & PlayerFlags.dead) !== 0
+}
+
+function countWord(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`
 }
 
 function escapeHtml(text: string) {

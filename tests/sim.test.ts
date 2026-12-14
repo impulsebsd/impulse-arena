@@ -73,18 +73,20 @@ test('hitscan damages the other runner and rejects a shot facing away', () => {
   assert.equal(sim.start(a.id).ok, true)
   const ada = sim.players.find((player) => player.id === a.id)!
   const bo = sim.players.find((player) => player.id === b.id)!
-  ada.pawn.x = 4
-  ada.pawn.z = 0
+  ada.pawn.x = 8
+  ada.pawn.z = 8
+  ada.pawn.y = 0
   ada.invuln = 0
-  bo.pawn.x = 7
-  bo.pawn.z = 0
+  bo.pawn.x = 12
+  bo.pawn.z = 8
+  bo.pawn.y = 0
   bo.invuln = 0
-  const away = yawTo(4, 0, 0, -8)
-  sim.push(a.id, { ...aim(4, 0, away, 0, -8), seq: 1, fire: true })
+  const away = yawTo(8, 8, 0, -8)
+  sim.push(a.id, { ...aim(8, 8, away, 0, -8), seq: 1, fire: true })
   sim.advance()
   assert.equal(sim.you(b.id).hp, 100)
-  const toward = yawTo(4, 0, 7, 0)
-  sim.push(a.id, { ...aim(4, 0, toward, 7, 0), seq: 2, aimTick: sim.tick, fire: true })
+  const toward = yawTo(8, 8, 12, 8)
+  sim.push(a.id, { ...aim(8, 8, toward, 12, 8), seq: 2, aimTick: sim.tick, fire: true })
   for (let i = 0; i < 3; i++) sim.advance()
   sim.push(a.id, { ...aim(ada.pawn.x, ada.pawn.z, toward, bo.pawn.x, bo.pawn.z), seq: 3, aimTick: sim.tick, fire: true })
   sim.advance()
@@ -137,11 +139,19 @@ test('co-op spawns a scaled wave and scores a kill', () => {
       sim.advance()
       continue
     }
-    const yaw = yawTo(shooter.pawn.x, shooter.pawn.z, enemy.x, enemy.z)
+    shooter.pawn.x = 8
+    shooter.pawn.y = 0
+    shooter.pawn.z = 8
+    shooter.invuln = 1
+    enemy.x = 12
+    enemy.y = 0
+    enemy.z = 8
+    enemy.history = []
+    const yaw = yawTo(8, 8, 12, 8)
     sim.push(shooter.id, {
-      ...aim(shooter.pawn.x, shooter.pawn.z, yaw, enemy.x, enemy.z, 0.34),
+      ...aim(8, 8, yaw, 12, 8, 0.9),
       seq: guard,
-      aimTick: sim.tick,
+      aimTick: 0,
       fire: true,
     })
     sim.advance()
@@ -182,23 +192,26 @@ test('deathmatch ends at 15 kills', () => {
   sim.start(a.id)
   const ada = sim.players.find((player) => player.id === a.id)!
   const bo = sim.players.find((player) => player.id === b.id)!
-  ada.pawn.x = 4
-  ada.pawn.z = 0
+  ada.pawn.x = 8
+  ada.pawn.z = 8
+  ada.pawn.y = 0
   ada.pawn.vx = 0
   ada.pawn.vz = 0
   ada.invuln = 0
   ada.history = []
-  bo.pawn.x = 7
-  bo.pawn.z = 0
+  bo.pawn.x = 12
+  bo.pawn.z = 8
+  bo.pawn.y = 0
   bo.pawn.vx = 0
   bo.pawn.vz = 0
   bo.invuln = 0
   bo.history = []
   let seq = 1
   for (let n = 0; n < 2500 && sim.phase === 'play'; n++) {
-    if (bo.alive && Math.hypot(bo.pawn.x - 7, bo.pawn.z) > 1.5) {
-      bo.pawn.x = 7
-      bo.pawn.z = 0
+    if (bo.alive && Math.hypot(bo.pawn.x - 12, bo.pawn.z - 8) > 1.5) {
+      bo.pawn.x = 12
+      bo.pawn.z = 8
+      bo.pawn.y = 0
       bo.pawn.vx = 0
       bo.pawn.vz = 0
       bo.invuln = 0

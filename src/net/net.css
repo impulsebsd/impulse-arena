@@ -5,7 +5,7 @@
   overflow: auto;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
-  background: rgba(12, 8, 9, 0.9);
+  background: #120c0e;
   padding:
     calc(16px + env(safe-area-inset-top))
     calc(16px + env(safe-area-inset-right))
@@ -122,8 +122,8 @@
 
 #net-feed {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
-  right: calc(12px + env(safe-area-inset-right));
+  top: calc(64px + env(safe-area-inset-top));
+  right: calc(188px + env(safe-area-inset-right));
   z-index: 5;
   margin: 0;
   padding: 0;
@@ -144,10 +144,13 @@
 
 #net-scores {
   position: fixed;
-  left: 50%;
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  top: calc(64px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  left: auto;
+  bottom: auto;
+  transform: none;
   z-index: 5;
+  min-width: 72px;
   background: rgba(12, 8, 9, 0.86);
   border: 1px solid var(--line);
   color: var(--bone);
@@ -201,9 +204,11 @@
   .net-modes, .net-maps { grid-column: 1 / -1; }
   .net-head h2 { font-size: 36px; }
   .net-code { font-size: 40px; }
-  #net-scores { bottom: calc(8px + env(safe-area-inset-bottom)); }
 }
 
 html.touch #net-scores {
-  bottom: calc(92px + env(safe-area-inset-bottom));
+  top: auto;
+  right: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: calc(12px + env(safe-area-inset-left));
 }

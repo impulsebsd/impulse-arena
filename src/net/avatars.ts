@@ -50,7 +50,7 @@ export class Avatars {
       puppet.root.position.set(player.snap.x, player.snap.y, player.snap.z)
       puppet.root.rotation.y = player.snap.yaw
       const shooting = puppet.shootUntil > performance.now()
-      const clip = down ? 'Death' : shooting ? 'Shoot' : speed > 2.2 ? 'Run' : 'Idle'
+      const clip = down ? 'Death' : shooting ? 'Shoot' : gait(player.snap.x - puppet.x, player.snap.z - puppet.z, player.snap.yaw, speed)
       puppet.play(clip)
       puppet.mixer.update(dt)
       puppet.x = player.snap.x
@@ -89,7 +89,8 @@ export class Avatars {
       return existing
     }
     const model = cloneSkeleton(this.template!) as THREE.Object3D
-    tintLamp(model, ACCENTS[color] ?? ACCENTS[0])
+    model.rotation.y = Math.PI
+    addVisor(model, ACCENTS[color] ?? ACCENTS[0])
     const root = new THREE.Group()
     root.name = `runner-${id}`
     root.add(model)
@@ -129,18 +130,30 @@ export class Avatars {
   }
 }
 
-function tintLamp(root: THREE.Object3D, accent: string) {
-  root.traverse((obj) => {
-    const mesh = obj as THREE.Mesh
-    if (!mesh.isMesh) return
-    if (mesh.name !== 'Lamp') return
-    const source = mesh.material as THREE.MeshStandardMaterial
-    const material = source.clone()
-    material.color.set(accent)
-    material.emissive.set(accent)
-    material.emissiveIntensity = 0.95
-    mesh.material = material
-  })
+function gait(dx: number, dz: number, yaw: number, speed: number) {
+  if (speed <= 2.2) return 'Idle'
+  const along = dx * -Math.sin(yaw) + dz * -Math.cos(yaw)
+  const side = dx * Math.cos(yaw) + dz * -Math.sin(yaw)
+  if (Math.abs(side) > Math.abs(along) * 1.15) return side > 0 ? 'StrafeRight' : 'StrafeLeft'
+  return 'Run'
+}
+
+function addVisor(root: THREE.Object3D, accent: string) {
+  const head = root.getObjectByName('head') ?? root.getObjectByName('Knight_Helmet')
+  if (!head) return
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.04, 0.012),
+    new THREE.MeshStandardMaterial({
+      color: accent,
+      emissive: accent,
+      emissiveIntensity: 1.8,
+      roughness: 0.2,
+      metalness: 0.05,
+    }),
+  )
+  visor.name = 'Visor'
+  visor.position.set(0, 0.05, 0.11)
+  head.add(visor)
 }
 
 function nameTag(name: string, accent: string) {
@@ -162,8 +175,8 @@ function nameTag(name: string, accent: string) {
   const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false })
   const sprite = new THREE.Sprite(material)
   sprite.name = 'tag'
-  sprite.position.y = 2.15
-  sprite.scale.set(1.35, 0.34, 1)
+  sprite.position.y = 1.98
+  sprite.scale.set(0.78, 0.2, 1)
   sprite.center.set(0.5, 0.5)
   return sprite
 }

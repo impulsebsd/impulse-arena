@@ -52,6 +52,7 @@ export interface Snapshot {
   reserve: number
   weapon: WeaponId
   x: number
+  y: number
   z: number
   yaw: number
   ready: boolean
@@ -77,7 +78,9 @@ export interface ArenaApi {
     enemies: () => number
     score: () => number
     aim: (yaw: number, pitch: number) => void
+    foes?: () => { x: number; y: number; z: number }[]
   }
+  layouts?: () => Record<string, unknown>
 }
 
 export interface MapInfo {

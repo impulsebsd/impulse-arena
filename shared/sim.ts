@@ -1,5 +1,5 @@
 import type { AABB, EnemyKind, MapId, PickupKind } from '../src/game/types'
-import { circleBlocked, rayBoxes, raySphere, resolveCircle } from '../src/game/collision'
+import { blockers, circleBlocked, floorHeight, rayBoxes, raySphere, resolveCircle } from '../src/game/collision'
 import { planWave } from '../src/game/director'
 import { clamp, yawTo } from '../src/game/util'
 import { layoutOf, type Layout, type Spawn } from './maps'
@@ -24,7 +24,7 @@ const RADIUS: Record<number, number> = { 0: 0.78, 1: 0.62, 2: 1.28, 3: 1.9 }
 const CENTER_Y: Record<number, number> = { 0: 0.34, 1: 1.56, 2: 1.35, 3: 2.3 }
 const POINTS: Record<number, number> = { 0: 110, 1: 170, 2: 280, 3: 2200 }
 const KIND_NAME = ['skitter', 'caster', 'bulwark', 'boss'] as const
-const CAP = [10, 5, 3, 1]
+const CAP = [12, 6, 4, 1]
 
 const KILL_LIMIT = 15
 const MATCH_SECONDS = 8 * 60
@@ -38,6 +38,7 @@ export interface SimEnemy {
   id: number
   kind: number
   x: number
+  y: number
   z: number
   vx: number
   vz: number
@@ -51,7 +52,7 @@ export interface SimEnemy {
   deathT: number
   didHit: boolean
   dmgScale: number
-  history: { tick: number; x: number; z: number }[]
+  history: { tick: number; x: number; y: number; z: number }[]
 }
 
 interface SimPickup {
@@ -348,6 +349,7 @@ export class RoomSim {
           },
           this.layout.boxes,
           dt,
+          this.layout.pits,
         )
         if (flags.dashed) player.invuln = Math.max(player.invuln, 0.16)
         this.clampPawn(player.pawn)
@@ -424,6 +426,7 @@ export class RoomSim {
           kind: enemy.kind,
           state: enemy.spawnT > 0 ? 0 : enemy.state,
           x: enemy.x,
+          y: enemy.y,
           z: enemy.z,
           yaw: enemy.yaw,
           hp: Math.max(0, enemy.hp),
@@ -699,14 +702,14 @@ export class RoomSim {
       for (const target of this.enemies) {
         if (target.hp <= 0 || target.spawnT > 0 || target.state === 4) continue
         const pose = this.enemyPose(target, aimTick)
-        const body = raySphere(ox, oy, oz, dx, dy, dz, pose.x, CENTER_Y[target.kind] ?? 1, pose.z, RADIUS[target.kind] ?? 0.6)
+        const body = raySphere(ox, oy, oz, dx, dy, dz, pose.x, pose.y + (CENTER_Y[target.kind] ?? 1), pose.z, RADIUS[target.kind] ?? 0.6)
         if (body >= bestT) continue
         const fx = -Math.sin(target.yaw)
         const fz = -Math.cos(target.yaw)
         const front = target.kind === 2 && fx * dx + fz * dz < -0.42
         let eye = false
         if (target.kind === 1 || target.kind === 3) {
-          const eyeY = target.kind === 3 ? 2.55 : 2.24
+          const eyeY = pose.y + (target.kind === 3 ? 2.55 : 2.24)
           const eyeT = raySphere(ox, oy, oz, dx, dy, dz, pose.x, eyeY, pose.z - 0.2, target.kind === 3 ? 0.55 : 0.34)
           if (eyeT < body && eyeT < bestT) eye = true
         }
@@ -847,6 +850,7 @@ export class RoomSim {
       id: this.nextEnemy++,
       kind,
       x: spot.x,
+      y: floorHeight(spot.x, spot.z, this.layout.boxes, this.layout.pits),
       z: spot.z,
       vx: 0,
       vz: 0,
@@ -894,19 +898,20 @@ export class RoomSim {
       else this.boss(enemy, target, dist, dx / dist, dz / dist, events)
       enemy.x += enemy.vx * dt
       enemy.z += enemy.vz * dt
+      enemy.y = floorHeight(enemy.x, enemy.z, this.layout.boxes, this.layout.pits)
     }
     const live = this.enemies.filter((enemy) => enemy.state !== 4)
     for (let i = 0; i < live.length; i++) {
       for (let j = i + 1; j < live.length; j++) separate(live[i], live[j])
     }
     for (const enemy of live) {
-      const resolved = resolveCircle(enemy.x, enemy.z, (RADIUS[enemy.kind] ?? 0.6) * 0.85, this.layout.boxes)
+      const resolved = resolveCircle(enemy.x, enemy.z, (RADIUS[enemy.kind] ?? 0.6) * 0.85, this.wallsAt(enemy.x, enemy.z))
       enemy.x = resolved.x
       enemy.z = resolved.z
     }
     this.enemies = this.enemies.filter((enemy) => enemy.state !== 4 || enemy.deathT > 0)
     for (const enemy of this.enemies) {
-      enemy.history.push({ tick: this.tick, x: enemy.x, z: enemy.z })
+      enemy.history.push({ tick: this.tick, x: enemy.x, y: enemy.y, z: enemy.z })
       if (enemy.history.length > 16) enemy.history.shift()
     }
   }
@@ -926,7 +931,7 @@ export class RoomSim {
       return
     }
     if (enemy.state === 3) {
-      if (!enemy.didHit && dist < (RADIUS[0] ?? 0.8) + 0.55) {
+      if (!enemy.didHit && dist < (RADIUS[0] ?? 0.8) + 0.55 && Math.abs(target.pawn.y - enemy.y) < 1.5) {
         enemy.didHit = true
         this.hurtPlayer(target, 14 * enemy.dmgScale, 0, events)
       }
@@ -937,7 +942,7 @@ export class RoomSim {
       }
       return
     }
-    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[0] ?? 0.8, this.layout.boxes)
+    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[0] ?? 0.8, this.wallsAt(enemy.x, enemy.z))
     enemy.vx = dir.x * 4.7
     enemy.vz = dir.z * 4.7
     enemy.state = 1
@@ -950,7 +955,7 @@ export class RoomSim {
   }
 
   private caster(enemy: SimEnemy, target: SimPlayer, dist: number, nx: number, nz: number, events: GameEvent[]) {
-    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[1] ?? 0.6, this.layout.boxes)
+    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[1] ?? 0.6, this.wallsAt(enemy.x, enemy.z))
     const toward = dist > 9 ? 1 : dist < 6.5 ? -1 : 0
     enemy.vx = dir.x * 3.1 * toward
     enemy.vz = dir.z * 3.1 * toward
@@ -986,7 +991,7 @@ export class RoomSim {
       if (enemy.timer <= 0) {
         enemy.state = 3
         enemy.timer = 0.28
-        if (dist < 2.6) this.hurtPlayer(target, 26 * enemy.dmgScale, 0, events)
+        if (dist < 2.6 && Math.abs(target.pawn.y - enemy.y) < 1.6) this.hurtPlayer(target, 26 * enemy.dmgScale, 0, events)
       }
       return
     }
@@ -1000,7 +1005,7 @@ export class RoomSim {
       }
       return
     }
-    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[2] ?? 1.2, this.layout.boxes)
+    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[2] ?? 1.2, this.wallsAt(enemy.x, enemy.z))
     enemy.vx = dir.x * 2.6
     enemy.vz = dir.z * 2.6
     if (dist < 2.3 && enemy.cool <= 0) {
@@ -1012,7 +1017,7 @@ export class RoomSim {
   }
 
   private boss(enemy: SimEnemy, target: SimPlayer, dist: number, nx: number, nz: number, events: GameEvent[]) {
-    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[3] ?? 1.9, this.layout.boxes)
+    const dir = steer(enemy.x, enemy.z, target.pawn.x, target.pawn.z, RADIUS[3] ?? 1.9, this.wallsAt(enemy.x, enemy.z))
     enemy.vx = dir.x * 3.2
     enemy.vz = dir.z * 3.2
     enemy.state = 1
@@ -1305,16 +1310,22 @@ export class RoomSim {
     return best
   }
 
+  private wallsAt(x: number, z: number) {
+    return blockers(this.layout.boxes, floorHeight(x, z, this.layout.boxes, this.layout.pits))
+  }
+
   private enemyPose(enemy: SimEnemy, tick: number) {
     let x = enemy.x
+    let y = enemy.y
     let z = enemy.z
     for (const pose of enemy.history) {
       if (pose.tick <= tick) {
         x = pose.x
+        y = pose.y
         z = pose.z
       }
     }
-    return { x, y: 0, z }
+    return { x, y, z }
   }
 
   private poseAt(history: { tick: number; x: number; y: number; z: number }[], tick: number, fallback: Pawn) {

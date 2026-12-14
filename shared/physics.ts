@@ -1,5 +1,5 @@
 import type { AABB } from '../src/game/types'
-import { moveBody } from '../src/game/collision'
+import { moveBody, type Pit } from '../src/game/collision'
 import { clamp, forwardOf } from '../src/game/util'
 
 export const TICK_HZ = 25
@@ -67,7 +67,7 @@ export function makePawn(x: number, z: number, yaw: number): Pawn {
 }
 
 /** Same integration the single-player pawn uses, on a fixed tick. */
-export function stepPawn(pawn: Pawn, input: PawnInput, boxes: AABB[], dt: number): PawnFlags {
+export function stepPawn(pawn: Pawn, input: PawnInput, boxes: AABB[], dt: number, pits: Pit[] = []): PawnFlags {
   const flags: PawnFlags = { jumped: false, dashed: false }
   pawn.yaw = input.yaw
   pawn.pitch = clamp(input.pitch, -1.25, 1.25)
@@ -109,7 +109,7 @@ export function stepPawn(pawn: Pawn, input: PawnInput, boxes: AABB[], dt: number
     flags.jumped = true
   }
   pawn.vy -= PAWN.gravity * dt
-  const moved = moveBody(pawn.x, pawn.y, pawn.z, pawn.vx, pawn.vy, pawn.vz, PAWN.radius, PAWN.height, boxes, dt)
+  const moved = moveBody(pawn.x, pawn.y, pawn.z, pawn.vx, pawn.vy, pawn.vz, PAWN.radius, PAWN.height, boxes, dt, pits)
   pawn.x = moved.x
   pawn.y = moved.y
   pawn.z = moved.z
