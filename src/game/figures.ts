@@ -88,8 +88,16 @@ export function paintDetail(materials: THREE.MeshStandardMaterial[], on: boolean
   }
 }
 
+const kilnTime = { value: 0 }
+
+export function tickKiln(time: number) {
+  kilnTime.value = time
+}
+
 function kilnShade(material: THREE.MeshStandardMaterial, veins: boolean) {
+  material.customProgramCacheKey = () => (veins ? 'kiln-vein' : 'kiln-rim')
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = kilnTime
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vKilnPos;')
       .replace(
@@ -101,21 +109,46 @@ function kilnShade(material: THREE.MeshStandardMaterial, veins: boolean) {
         '#include <common>',
         `#include <common>
          varying vec3 vKilnPos;
-         float kilnCrack(vec3 p) {
-           float n = sin(p.x * 8.5) + sin(p.y * 11.0 + p.z * 6.5) + sin(p.x * 17.0 - p.y * 4.0 + p.z * 9.0);
-           return smoothstep(1.7, 2.25, n);
+         uniform float uTime;
+         vec3 kilnHash(vec3 p) {
+           p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
+           return fract(sin(p) * 43758.5453);
+         }
+         float kilnEdge(vec3 p) {
+           vec3 base = floor(p);
+           vec3 f = fract(p);
+           float d1 = 8.0;
+           float d2 = 8.0;
+           for (int z = -1; z <= 1; z++) {
+             for (int y = -1; y <= 1; y++) {
+               for (int x = -1; x <= 1; x++) {
+                 vec3 g = vec3(float(x), float(y), float(z));
+                 vec3 o = kilnHash(base + g);
+                 float d = dot(g + o - f, g + o - f);
+                 if (d < d1) { d2 = d1; d1 = d; }
+                 else if (d < d2) { d2 = d; }
+               }
+             }
+           }
+           return sqrt(d2) - sqrt(d1);
          }`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-         ${veins ? 'totalEmissiveRadiance += vec3(0.85, 0.12, 0.04) * kilnCrack(vKilnPos) * 1.05;' : ''}`,
+         ${veins ? `         float edge = kilnEdge(vKilnPos * 1.15);
+         float line = 1.0 - smoothstep(0.0, 0.055, edge);
+         float seam = smoothstep(0.22, 0.0, abs(fract(vKilnPos.y * 0.85) - 0.5));
+         float joint = smoothstep(0.1, 0.0, abs(fract(vKilnPos.y * 1.7 + 0.37) - 0.5));
+         float crack = line * max(seam, joint * 0.8);
+         float pulse = 0.58 + 0.42 * sin(uTime * 0.75);
+         totalEmissiveRadiance += vec3(0.4, 0.05, 0.016) * crack * pulse;` : ''}`,
       )
       .replace(
         '#include <opaque_fragment>',
         `
         float rimDot = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
-        outgoingLight += vec3(1.0, 0.26, 0.1) * pow(rimDot, 1.85) * 0.95;
+        outgoingLight += vec3(0.42, 0.07, 0.03) * pow(rimDot, 3.1) * 0.18;
         #include <opaque_fragment>
         `,
       )
@@ -169,7 +202,7 @@ function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted
       standard.metalness = /shield|helmet/.test(mesh.name.toLowerCase()) ? 0.55 : 0.18
       if (eye) {
         standard.emissive.setHex(kilnColor(kind, mesh.name))
-        standard.emissiveIntensity = 1.15
+        standard.emissiveIntensity = 0.42
       } else if (/shield/i.test(mesh.name)) {
         standard.emissive.setHex(HEX.carmine)
         standard.emissiveIntensity = 0.05
@@ -179,7 +212,7 @@ function restyle(root: THREE.Object3D, kind: EnemyKind, simple: boolean, painted
       standard.userData.baseI = standard.emissiveIntensity
       standard.userData.paintable = true
       standard.userData.normal = standard.normalMap
-      if (!simple && !eye) kilnShade(standard, true)
+      if (!simple && !eye) kilnShade(standard, !/shield/i.test(mesh.name))
       painted.push(standard)
       shells.push(standard)
       return standard
@@ -262,14 +295,15 @@ function buildCreature(kind: Exclude<EnemyKind, 'dummy'>, simple: boolean): Figu
     const shield = cloneSkeleton(shieldGltf.scene)
     shield.name = 'RoundShield'
     shield.traverse((obj) => {
+      if (obj === shield) return
       obj.name = obj.name ? `shield-${obj.name}` : 'shield'
     })
-    const hand = clone.getObjectByName('hand.l')
-    if (hand) {
-      shield.scale.setScalar(0.2)
-      shield.position.set(-0.12, 0.04, 0.02)
-      shield.rotation.set(0.15, 0.2, 1.25)
-      hand.add(shield)
+    const arm = clone.getObjectByName('lowerarm.l')
+    if (arm) {
+      shield.scale.setScalar(0.48)
+      shield.position.set(0, 0.2, 0.16)
+      shield.rotation.set(0.2, 0.5, 1.05)
+      arm.add(shield)
     } else clone.add(shield)
   }
   const painted: THREE.MeshStandardMaterial[] = []

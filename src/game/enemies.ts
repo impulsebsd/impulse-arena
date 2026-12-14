@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { AABB, EnemyKind } from './types'
 import { circleBlocked, distPointSeg, raySphere, resolveCircle } from './collision'
 import { HEX, yawTo } from './util'
-import { buildFigure, paintDetail, type Figure, type GlowMat } from './figures'
+import { buildFigure, paintDetail, tickKiln, type Figure, type GlowMat } from './figures'
 
 export interface Brain {
   dt: number
@@ -272,6 +272,7 @@ export class Horde {
   }
 
   present(dt: number, time: number, px: number, py: number, pz: number) {
+    tickKiln(time)
     const brain: Brain = {
       dt,
       time,
@@ -341,6 +342,7 @@ export class Horde {
   }
 
   update(brain: Brain) {
+    tickKiln(brain.time)
     const list = this.pool.filter((enemy) => enemy.active)
     for (const enemy of list) this.step(enemy, brain)
     for (let i = 0; i < list.length; i++) {
@@ -708,7 +710,7 @@ export class Horde {
       for (const material of rig.shells) {
         if (flashing) {
           material.emissive.setHex(0xfff1e0)
-          material.emissiveIntensity = 0.7
+          material.emissiveIntensity = 0.28
         } else {
           const base = material.userData.baseEmissive as THREE.Color | undefined
           if (base) material.emissive.copy(base)
@@ -716,7 +718,7 @@ export class Horde {
           if (material.userData.shield) {
             const worn = 1 - enemy.hp / Math.max(1, enemy.maxHp)
             material.emissive.setHex(HEX.carmine)
-            material.emissiveIntensity = 0.12 + worn * 1.25
+            material.emissiveIntensity = 0.04 + worn * 0.35
           }
         }
       }
@@ -751,7 +753,7 @@ export class Horde {
       const hot = enemy.hp / Math.max(1, enemy.maxHp) < 0.5
       const core = rig.cracks as THREE.Mesh
       const material = core.material as THREE.MeshStandardMaterial
-      material.emissiveIntensity = hot ? 1.15 : 0.28
+      material.emissiveIntensity = hot ? 0.7 : 0.18
       core.scale.setScalar(hot ? 1.2 : 0.85)
     }
   }

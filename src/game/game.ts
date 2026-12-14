@@ -1099,14 +1099,15 @@ export class Game {
       this.lookAtPoint(this.player.x + forward.x * 7.2, 1.35, this.player.z + forward.z * 7.2)
     } else {
       const id = kind === 'warden' ? 'boss' : kind
-      const ahead = kind === 'skitter' ? 2.55 : kind === 'caster' ? 2.7 : kind === 'bulwark' ? 4.2 : 8.8
+      const ahead = kind === 'skitter' ? 3.8 : kind === 'caster' ? 7.2 : kind === 'bulwark' ? 7.4 : 13
+      const lookY = kind === 'skitter' ? 0.42 : kind === 'caster' ? 1.35 : kind === 'bulwark' ? 1.3 : 2.1
       const enemy = place(id, ahead, 0)
       if (enemy) {
         enemy.state = 'chase'
         enemy.ring.visible = false
         enemy.timer = 40
         if (kind === 'warden') enemy.hp = Math.round(enemy.maxHp * 0.42)
-        this.lookAtPoint(enemy.x, enemy.centerY, enemy.z)
+        this.lookAtPoint(enemy.x, lookY, enemy.z)
       }
       this.director.wave = 3
       this.director.phase = 'combat'
