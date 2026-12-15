@@ -82,6 +82,9 @@ export interface ArenaApi {
     self?: () => number
     bodies?: () => { id: number; x: number; y: number; z: number; yaw: number; hp: number }[]
     pin?: (id: number, clip: string | null, time?: number) => boolean
+    connected?: () => boolean
+    drop?: () => boolean
+    hold?: (on: boolean) => void
   }
   bare?: (on: boolean) => void
   zoom?: (fov: number) => void

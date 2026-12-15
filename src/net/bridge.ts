@@ -86,6 +86,9 @@ export class NetBridge {
   private pickupKey = ''
   private lastHp = 100
   private mode: MatchMode = 'coop'
+  private name = 'Runner'
+  private sendNoted = false
+  private lastTry: { kind: 'create' | 'join' | 'quick'; mode: MatchMode; map: MapId; name: string; code: string } | null = null
 
   constructor(private readonly host: NetHost) {
     this.avatars = new Avatars(host.scene)
@@ -100,18 +103,22 @@ export class NetBridge {
       onCreate: (mode, map, name) => void this.create(mode, map, name),
       onJoin: (code, name) => void this.join(code, name),
       onQuick: (mode, map, name) => void this.quick(mode, map, name),
-      onStart: () => this.session.start(),
+      onStart: () => {
+        if (!this.session.start()) this.lost('start')
+      },
       onLeave: () => this.leave(),
       onRename: (name) => {
-        if (this.code) this.session.rename(name)
+        this.name = cleanName(name)
+        if (!this.code) return
+        this.session.retarget(socketUrl(this.code, this.name))
+        if (!this.session.rename(this.name)) this.lost('rename')
       },
+      onRetry: () => this.retry(),
     })
     this.session = new NetSession(
       (message) => this.onMessage(message),
-      (status) => {
-        if (status === 'error') this.lobby.setStatus('The room server did not answer. Local play uses wrangler dev on port 8787.')
-        if (status === 'closed' && this.match) this.hud.push('Link lost', '#f0e6d4')
-      },
+      (status, detail) => this.onStatus(status, detail),
+      () => this.roomStillThere(),
     )
     const room = new URLSearchParams(location.search).get('room')
     if (room && /^[A-Za-z0-9]{5}$/.test(room)) this.lobby.openCode(room.toUpperCase(), host.map())
@@ -131,6 +138,9 @@ export class NetBridge {
         self: () => this.selfId,
         bodies: () => (this.world?.players ?? []).map((player) => ({ id: player.id, x: player.x, y: player.y, z: player.z, yaw: player.yaw, hp: player.hp })),
         pin: (id: number, clip: string | null, time?: number) => this.avatars.pin(id, clip, time),
+        connected: () => this.session.isOpen,
+        drop: () => this.session.simulateDrop(),
+        hold: (on: boolean) => this.session.hold(on),
       }
     }
   }
@@ -182,6 +192,7 @@ export class NetBridge {
 
   private async create(mode: MatchMode, map: MapId, name: string) {
     this.mode = mode
+    this.lastTry = { kind: 'create', mode, map, name, code: '' }
     const response = await this.post('/api/room', { mode, map })
     if (!response) return
     this.connect(response.code, name)
@@ -190,7 +201,17 @@ export class NetBridge {
   private async join(code: string, name: string) {
     const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
     if (clean.length !== 5) {
-      this.lobby.setStatus('Enter the five letter code.')
+      this.lobby.formError('Enter the five letter code.', false)
+      return
+    }
+    this.lastTry = { kind: 'join', mode: this.mode, map: this.host.map(), name, code: clean }
+    const found = await this.probe(clean)
+    if (found === 'missing') {
+      this.lobby.formError(MISSING_ROOM, true)
+      return
+    }
+    if (found === 'down') {
+      this.lobby.formError(reachMessage(), true)
       return
     }
     this.connect(clean, name)
@@ -198,9 +219,22 @@ export class NetBridge {
 
   private async quick(mode: MatchMode, map: MapId, name: string) {
     this.mode = mode
+    this.lastTry = { kind: 'quick', mode, map, name, code: '' }
     const response = await this.post('/api/quick', { mode, map })
     if (!response) return
     this.connect(response.code, name)
+  }
+
+  private retry() {
+    if (this.code && this.lobby.inRoom()) {
+      this.session.kick()
+      return
+    }
+    const job = this.lastTry
+    if (!job) return
+    if (job.kind === 'join') void this.join(job.code, job.name)
+    else if (job.kind === 'quick') void this.quick(job.mode, job.map, job.name)
+    else void this.create(job.mode, job.map, job.name)
   }
 
   private async post(path: string, body: unknown): Promise<{ code: string } | null> {
@@ -211,38 +245,110 @@ export class NetBridge {
         body: JSON.stringify(body),
       })
       if (!response.ok) {
-        this.lobby.setStatus('The room server refused that.')
+        this.lobby.formError('The room server refused that.', true)
         return null
       }
       return (await response.json()) as { code: string }
     } catch {
-      this.lobby.setStatus('The room server did not answer. Local play uses wrangler dev on port 8787.')
+      this.lobby.formError(reachMessage(), true)
       return null
     }
   }
 
+  private async probe(code: string): Promise<'ok' | 'missing' | 'down'> {
+    try {
+      const response = await fetch(`${resolveServerUrl()}/api/room/${code}`)
+      if (response.status === 404) return 'missing'
+      if (!response.ok) return 'down'
+      return 'ok'
+    } catch {
+      return 'down'
+    }
+  }
+
+  private async roomStillThere() {
+    if (!this.code) return true
+    const found = await this.probe(this.code)
+    return found !== 'missing'
+  }
+
   private connect(code: string, name: string) {
     this.code = code
+    this.name = cleanName(name)
     this.selfId = 0
     this.world = null
     this.you = null
+    this.sendNoted = false
     saveName(name)
-    this.session.connect(socketUrl(code, cleanName(name)))
-    const link = shareLink(code)
-    this.lobby.showRoom(code, link, [], 0, false)
-    this.lobby.setStatus('Joining…')
+    this.session.connect(socketUrl(code, this.name))
+    this.lobby.showRoom(code, shareLink(code), [], 0, false)
+    this.lobby.setLink('joining')
+  }
+
+  private onStatus(status: 'open' | 'closed' | 'error' | 'reconnecting', detail?: string) {
+    if (detail === 'missing') {
+      this.roomGone()
+      return
+    }
+    if (status === 'open') {
+      this.sendNoted = false
+      this.lobby.setLink('open')
+      this.hud.link(null)
+      return
+    }
+    if (status === 'reconnecting' || status === 'error') {
+      const notice = status === 'reconnecting' ? 'Reconnecting…' : reachMessage()
+      if (this.match) this.hud.link(notice)
+      else this.lobby.setLink('down', notice)
+    }
+  }
+
+  private lost(action: string) {
+    const text = this.session.isOpen ? `Could not send ${action}.` : 'Reconnecting…'
+    if (this.match) {
+      this.hud.link(text)
+      return
+    }
+    if (this.session.isOpen) {
+      this.lobby.setStatus(text)
+      return
+    }
+    this.lobby.setLink('down', text)
+  }
+
+  private roomGone() {
+    const playing = this.match
+    this.match = false
+    this.code = ''
+    this.world = null
+    this.you = null
+    this.roster = []
+    this.session.close()
+    this.hud.clear()
+    this.avatars.clear()
+    this.actors.clear()
+    this.lobby.home(MISSING_ROOM)
+    if (playing) this.host.leaveMatch()
   }
 
   private onMessage(message: ServerMsg) {
     if (message.type === 'reject') {
-      this.lobby.setStatus(rejectText(message.reason))
+      const text = rejectText(message.reason)
+      if (message.reason === 'missing') {
+        this.roomGone()
+        return
+      }
+      if (this.match) this.hud.push(text, '#f0e6d4')
+      else if (this.lobby.inRoom()) this.lobby.setStatus(text)
+      else this.lobby.formError(text, false)
       return
     }
     if (message.type === 'welcome') {
       this.selfId = message.selfId
       this.mode = message.mode
       this.code = message.code
-      if (message.phase === 'play') this.begin(message.map)
+      this.lobby.useMode(message.mode)
+      if (message.phase === 'play' && !this.match) this.begin(message.map)
       return
     }
     if (message.type === 'roster') {
@@ -332,7 +438,11 @@ export class NetBridge {
     }
     this.pending.push(frame)
     if (this.pending.length > 32) this.pending.shift()
-    this.session.sendInput(frame)
+    if (this.session.sendInput(frame)) this.sendNoted = false
+    else if (!this.sendNoted) {
+      this.sendNoted = true
+      this.lost('input')
+    }
   }
 
   private copyPawn() {
@@ -557,10 +667,20 @@ function shareLink(code: string) {
   return url.toString()
 }
 
+const MISSING_ROOM = "That room doesn't exist or has expired. Check the code."
+
+function reachMessage() {
+  const host = location.hostname
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
+  return local
+    ? "The room server couldn't be reached. Local play uses wrangler dev on port 8787."
+    : "The room server couldn't be reached."
+}
+
 function rejectText(reason: string) {
   if (reason === 'full') return 'That room is full.'
   if (reason === 'closed') return 'That match has ended.'
-  if (reason === 'missing') return 'No room with that code.'
+  if (reason === 'missing') return MISSING_ROOM
   if (reason === 'host') return 'Only the host can start.'
   if (reason === 'count') return 'Need at least two players.'
   if (reason === 'started') return 'That match already started.'

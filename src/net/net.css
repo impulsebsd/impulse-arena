@@ -13,7 +13,7 @@
     calc(16px + env(safe-area-inset-left));
 }
 
-#net-lobby[hidden], #net-board[hidden], #net-revive[hidden], #net-down[hidden], #net-scores[hidden] {
+#net-lobby[hidden], #net-board[hidden], #net-revive[hidden], #net-down[hidden], #net-scores[hidden], #net-rejoin[hidden], #net-form[hidden], #net-room[hidden] {
   display: none !important;
 }
 
@@ -46,18 +46,143 @@
 }
 .net-head button { grid-column: 2; grid-row: 1 / span 2; }
 
-.net-modes, .net-maps, .net-actions {
+.net-modes, .net-maps, .net-actions, .net-share {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0;
 }
 
-.net-mode, .net-map, .net-actions button, #net-scores, #net-board button, #net-lobby button {
+.net-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.net-mode, .net-map, .net-actions button, .net-share button, #net-scores, #net-board button, #net-lobby button {
   min-height: 48px;
   min-width: 48px;
   padding: 0 16px;
   touch-action: manipulation;
+}
+
+#net-lobby .net-mode {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 64px;
+  padding: 14px 12px;
+  background: #241c1a;
+  color: #f0e6d4;
+  border: 2px solid rgba(240, 230, 212, 0.38);
+  font-size: 20px;
+  letter-spacing: 0.12em;
+}
+
+#net-lobby .net-mode.selected {
+  background: #5c1a1c;
+  color: #d6f25c;
+  border-color: #d6f25c;
+}
+
+.net-share {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+#net-lobby .net-share button {
+  min-height: 56px;
+  font-size: 18px;
+}
+
+#net-share {
+  appearance: none;
+  -webkit-appearance: none;
+  background: #241c1a;
+  color: var(--bone);
+  border: 2px solid var(--bone);
+}
+
+.net-count {
+  margin: 0;
+  color: var(--chartreuse);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 15px;
+}
+
+.net-wait[hidden], .net-re[hidden], .net-alert[hidden], .net-toast[hidden], .online-note[hidden] {
+  display: none !important;
+}
+
+.net-wait, .net-re {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 18px;
+  color: var(--bone);
+}
+
+.net-re {
+  padding: 12px;
+  background: #241c1a;
+  border: 1px solid var(--carmine);
+}
+
+.net-pulse {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--chartreuse);
+  animation: net-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes net-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .net-pulse { animation: none; opacity: 1; }
+}
+
+.net-alert {
+  margin: 8px 0;
+  color: var(--carmine);
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  font-size: 18px;
+}
+
+.online-note {
+  margin: 0 0 12px;
+  color: var(--carmine);
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  font-size: 16px;
+}
+
+.net-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 12;
+  margin: 0;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 15px;
+  background: rgba(20, 14, 16, 0.92);
+  border: 1px solid var(--bone);
+  color: var(--bone);
+  padding: 10px 14px;
+}
+
+#net-start:disabled {
+  background: #241c1a;
+  color: rgba(240, 230, 212, 0.55);
 }
 
 .net-map {
@@ -68,7 +193,7 @@
 }
 .net-map strong, .net-map small { display: block; }
 .net-map small { color: var(--bone-dim); letter-spacing: 0.08em; text-transform: none; }
-.net-mode.selected, .net-map.selected { border-color: var(--chartreuse); color: var(--chartreuse); }
+.net-map.selected { border-color: var(--chartreuse); color: var(--chartreuse); }
 
 .net-field {
   display: flex;
@@ -142,6 +267,23 @@
   font-size: 16px;
 }
 
+#net-rejoin {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  margin: 0;
+  padding: 10px 14px;
+  background: #241c1a;
+  border: 1px solid var(--carmine);
+  color: var(--bone);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 16px;
+  pointer-events: none;
+}
+
 #net-scores {
   position: fixed;
   top: calc(64px + env(safe-area-inset-top));
@@ -201,7 +343,7 @@
     column-gap: 16px;
     align-items: start;
   }
-  .net-modes, .net-maps { grid-column: 1 / -1; }
+  .net-modes, .net-maps, .net-share, .net-wait, .net-re, .net-count { grid-column: 1 / -1; }
   .net-head h2 { font-size: 36px; }
   .net-code { font-size: 40px; }
 }

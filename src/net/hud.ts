@@ -10,6 +10,7 @@ export class NetHud {
   private readonly revive: HTMLElement
   private readonly down: HTMLElement
   private readonly scores: HTMLButtonElement
+  private readonly rejoin: HTMLElement
   private lines: HTMLElement[] = []
 
   constructor(private readonly onCloseBoard: () => void, private readonly onScores: () => void) {
@@ -31,7 +32,15 @@ export class NetHud {
     this.scores.textContent = 'Scores'
     this.scores.hidden = true
     this.scores.addEventListener('click', () => this.onScores())
-    document.body.append(this.feed, this.board, this.revive, this.down, this.scores)
+    this.rejoin = document.createElement('p')
+    this.rejoin.id = 'net-rejoin'
+    this.rejoin.hidden = true
+    document.body.append(this.feed, this.board, this.revive, this.down, this.scores, this.rejoin)
+  }
+
+  link(text: string | null) {
+    this.rejoin.hidden = !text
+    if (text) this.rejoin.textContent = text
   }
 
   showScores(on: boolean) {
@@ -119,6 +128,7 @@ export class NetHud {
     this.revive.hidden = true
     this.down.hidden = true
     this.scores.hidden = true
+    this.link(null)
   }
 }
 
